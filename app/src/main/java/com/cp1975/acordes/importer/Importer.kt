@@ -1,0 +1,188 @@
+package com.cp1975.acordes.importer
+
+import com.cp1975.acordes.music.Chords
+import org.json.JSONObject
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
+import org.jsoup.nodes.Node
+import org.jsoup.nodes.TextNode
+
+data class ImportedSong(
+    val title: String,
+    val artist: String,
+    val key: String?,
+    val content: String,
+    val sourceUrl: String,
+)
+
+/**
+ * Converte o HTML de uma página de cifra numa música.
+ * Tem leitores próprios para Cifra Club, Ultimate Guitar e Cifras.com.br; para os outros sites
+ * usa o seletor CSS configurado no site ou procura automaticamente o bloco com mais acordes.
+ */
+object Importer {
+
+    fun import(html: String, url: String, selector: String? = null): ImportedSong? {
+        val doc = Jsoup.parse(html, url)
+        val host = runCatching { java.net.URI(url).host }.getOrNull()?.lowercase().orEmpty()
+
+        val specific = runCatching {
+            when {
+                "cifraclub" in host -> cifraClub(doc, url)
+                "ultimate-guitar" in host -> ultimateGuitar(doc, url)
+                "cifras.com.br" in host -> cifrasComBr(doc, url)
+                else -> null
+            }
+        }.getOrNull()
+        if (specific != null) return specific
+
+        if (!selector.isNullOrBlank()) {
+            bySelector(doc, url, selector)?.let { return it }
+        }
+        return generic(doc, url)
+    }
+
+    // ---------- sites conhecidos ----------
+
+    private fun cifraClub(doc: Document, url: String): ImportedSong? {
+        val pre = doc.selectFirst("div.cifra_cnt pre") ?: bestBlock(doc) ?: return null
+        val content = clean(blockText(pre))
+        if (!hasChords(content)) return null
+        val meta = metaTitle(doc)
+        return ImportedSong(
+            title = doc.selectFirst("h1.t1")?.text()?.takeIf { it.isNotBlank() } ?: meta.first,
+            artist = doc.selectFirst("h2.t3")?.text()?.takeIf { it.isNotBlank() } ?: meta.second,
+            key = doc.selectFirst("#cifra_tom a")?.text()?.takeIf { Chords.isChord(it.trim()) }
+                ?: Chords.detectKey(content),
+            content = content,
+            sourceUrl = url,
+        )
+    }
+
+    private fun ultimateGuitar(doc: Document, url: String): ImportedSong? {
+        val data = doc.selectFirst("div.js-store")?.attr("data-content")
+        if (!data.isNullOrBlank()) {
+            val page = JSONObject(data).optJSONObject("store")
+                ?.optJSONObject("page")?.optJSONObject("data")
+            val tabView = page?.optJSONObject("tab_view")
+            val raw = tabView?.optJSONObject("wiki_tab")?.optString("content").orEmpty()
+            if (raw.isNotBlank()) {
+                val content = clean(
+                    raw.replace("\r\n", "\n")
+                        .replace(Regex("\\[/?tab]"), "")
+                        .replace(Regex("\\[ch](.*?)\\[/ch]"), "$1"),
+                )
+                val tab = page?.optJSONObject("tab")
+                val meta = metaTitle(doc)
+                val key = tab?.optString("tonality_name")?.takeIf { it.isNotBlank() }
+                    ?: tabView?.optJSONObject("meta")?.optString("tonality")?.takeIf { it.isNotBlank() }
+                return ImportedSong(
+                    title = tab?.optString("song_name")?.takeIf { it.isNotBlank() } ?: meta.first,
+                    artist = tab?.optString("artist_name")?.takeIf { it.isNotBlank() } ?: meta.second,
+                    key = key ?: Chords.detectKey(content),
+                    content = content,
+                    sourceUrl = url,
+                )
+            }
+        }
+        return generic(doc, url)
+    }
+
+    private fun cifrasComBr(doc: Document, url: String): ImportedSong? {
+        val song = generic(doc, url) ?: return null
+        val h1 = doc.selectFirst("h1")?.text()?.takeIf { it.isNotBlank() }
+        val h2 = doc.selectFirst("h2")?.text()?.takeIf { it.isNotBlank() && it.length < 80 }
+        return song.copy(title = h1 ?: song.title, artist = h2 ?: song.artist)
+    }
+
+    // ---------- genérico ----------
+
+    private fun bySelector(doc: Document, url: String, selector: String): ImportedSong? {
+        val els = runCatching { doc.select(selector) }.getOrNull() ?: return null
+        if (els.isEmpty()) return null
+        val content = clean(els.joinToString("\n\n") { blockText(it) })
+        if (!hasChords(content)) return null
+        return fromContent(doc, url, content)
+    }
+
+    private fun generic(doc: Document, url: String): ImportedSong? {
+        val block = bestBlock(doc) ?: return null
+        val content = clean(blockText(block))
+        if (!hasChords(content)) return null
+        return fromContent(doc, url, content)
+    }
+
+    private fun fromContent(doc: Document, url: String, content: String): ImportedSong {
+        val meta = metaTitle(doc)
+        val h1 = doc.selectFirst("h1")?.text()?.takeIf { it.isNotBlank() && it.length < 120 }
+        return ImportedSong(
+            title = h1 ?: meta.first,
+            artist = meta.second,
+            key = Chords.detectKey(content),
+            content = content,
+            sourceUrl = url,
+        )
+    }
+
+    /** O bloco <pre>/<code>/<textarea> com mais linhas de acordes. */
+    private fun bestBlock(doc: Document): Element? =
+        doc.select("pre, code, textarea")
+            .map { it to chordLineCount(blockText(it)) }
+            .filter { it.second > 0 }
+            .maxByOrNull { it.second }
+            ?.first
+
+    // ---------- utilitários ----------
+
+    /** Texto de um elemento respeitando espaços e quebras de linha (para manter o alinhamento). */
+    fun blockText(el: Element): String {
+        val sb = StringBuilder()
+        fun walk(n: Node) {
+            when (n) {
+                is TextNode -> sb.append(n.wholeText)
+                is Element -> {
+                    val tag = n.normalName()
+                    if (tag == "br") {
+                        sb.append('\n')
+                        return
+                    }
+                    if (tag == "script" || tag == "style") return
+                    val block = tag in BLOCK_TAGS
+                    if (block && sb.isNotEmpty() && sb.last() != '\n') sb.append('\n')
+                    n.childNodes().forEach { walk(it) }
+                    if (block && sb.isNotEmpty() && sb.last() != '\n') sb.append('\n')
+                }
+            }
+        }
+        walk(el)
+        return sb.toString()
+    }
+
+    private val BLOCK_TAGS = setOf("p", "div", "li", "h1", "h2", "h3", "h4", "tr", "section", "article")
+
+    fun clean(text: String): String {
+        val lines = text.replace('\u00A0', ' ').replace("\t", "    ").lines().map { it.trimEnd() }
+        val out = mutableListOf<String>()
+        for (l in lines) {
+            if (l.isEmpty() && (out.isEmpty() || out.last().isEmpty())) continue
+            out.add(l)
+        }
+        while (out.isNotEmpty() && out.last().isEmpty()) out.removeAt(out.lastIndex)
+        return out.joinToString("\n")
+    }
+
+    private fun chordLineCount(text: String) = text.lines().count { Chords.isChordLine(it) }
+
+    private fun hasChords(text: String) = chordLineCount(text) > 0
+
+    /** Título e artista a partir de og:title / <title>, ex.: "Wonderwall - Oasis - Cifra Club". */
+    private fun metaTitle(doc: Document): Pair<String, String> {
+        val raw = doc.selectFirst("meta[property=og:title]")?.attr("content")?.takeIf { it.isNotBlank() }
+            ?: doc.title()
+        val parts = raw.split(Regex("\\s+[-–|]\\s+")).map { it.trim() }.filter { it.isNotEmpty() }
+        val title = parts.getOrNull(0)?.removeSuffix(" Chords")?.removeSuffix(" (Chords)") ?: ""
+        val artist = parts.getOrNull(1)?.takeUnless { it.contains("cifra", true) || it.contains("chords", true) } ?: ""
+        return title to artist
+    }
+}
