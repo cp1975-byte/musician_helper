@@ -41,3 +41,13 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: Acordes.apk
+
+      - name: Atualizar release "latest" (cada push para main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Acordes (última versão)
+          body: "APK compilado automaticamente a partir de ${{ github.sha }}. Descarrega o Acordes.apk e instala no telemóvel."
+          make_latest: true
+          files: Acordes.apk

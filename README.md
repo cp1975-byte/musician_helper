@@ -15,8 +15,10 @@ App Android para guardar cifras (acordes e letra), no estilo do SongbookPro, com
 
 ## Instalar
 
-Cada push para `main` compila o APK no GitHub Actions (separador **Actions**, artefacto `Acordes-apk`).
-Cada tag `v*` cria uma **Release** com o `Acordes.apk`, que podes descarregar diretamente no telemóvel.
+Descarrega a versão mais recente diretamente no telemóvel:
+**https://github.com/cp1975-byte/musician_helper/releases/latest/download/Acordes.apk**
+
+Cada push para `main` compila o APK no GitHub Actions e atualiza essa release.
 
 O APK é assinado com uma chave fixa (`app/debug.keystore`). Por isso, cada versão nova instala por cima da anterior sem perder as músicas.
 
