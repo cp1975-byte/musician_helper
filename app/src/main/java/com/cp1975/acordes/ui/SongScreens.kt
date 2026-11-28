@@ -1,5 +1,7 @@
 package com.cp1975.acordes.ui
 
+import androidx.compose.ui.res.stringResource
+import com.cp1975.acordes.R
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -124,17 +126,17 @@ fun SongViewer(song: Song, modifier: Modifier = Modifier) {
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { setTranspose(transpose - 1) }) {
-                Icon(Icons.Filled.Remove, contentDescription = "Descer meio-tom")
+                Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.transpose_down))
             }
             val keyNow = Chords.transposeKey(baseKey, transpose) ?: "—"
             val shift = if (transpose == 0) "" else " (${if (transpose > 0) "+" else ""}$transpose)"
             Text(
-                "Tom: $keyNow$shift",
+                stringResource(R.string.key_label, keyNow) + shift,
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.clickable { setTranspose(0) }.padding(8.dp),
             )
             IconButton(onClick = { setTranspose(transpose + 1) }) {
-                Icon(Icons.Filled.Add, contentDescription = "Subir meio-tom")
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.transpose_up))
             }
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { setFont(fontSize - 2f) }) { Text("A−", fontSize = 14.sp) }
@@ -180,15 +182,15 @@ fun SongScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit) {
                 navigationIcon = { BackButton(onBack) },
                 actions = {
                     IconButton(onClick = { addToSetlist = true }) {
-                        Icon(Icons.Filled.LibraryAdd, contentDescription = "Adicionar a uma setlist")
+                        Icon(Icons.Filled.LibraryAdd, contentDescription = stringResource(R.string.add_to_setlist))
                     }
-                    IconButton(onClick = { onEdit(id) }) { Icon(Icons.Filled.Edit, contentDescription = "Editar") }
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Mais") }
+                    IconButton(onClick = { onEdit(id) }) { Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.edit)) }
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more)) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         val url = song?.sourceUrl
                         if (!url.isNullOrBlank()) {
                             DropdownMenuItem(
-                                text = { Text("Abrir página original") },
+                                text = { Text(stringResource(R.string.open_original)) },
                                 leadingIcon = { Icon(Icons.Filled.OpenInBrowser, contentDescription = null) },
                                 onClick = {
                                     menu = false
@@ -197,7 +199,7 @@ fun SongScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit) {
                             )
                         }
                         DropdownMenuItem(
-                            text = { Text("Apagar música") },
+                            text = { Text(stringResource(R.string.delete_song)) },
                             leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
                             onClick = { menu = false; confirmDelete = true },
                         )
@@ -212,8 +214,8 @@ fun SongScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit) {
 
     if (confirmDelete) {
         ConfirmDialog(
-            title = "Apagar música?",
-            text = "A música também sai de todas as setlists.",
+            title = stringResource(R.string.delete_song_q),
+            text = stringResource(R.string.delete_song_text),
             onDismiss = { confirmDelete = false },
             onConfirm = {
                 confirmDelete = false
@@ -242,21 +244,21 @@ fun AddToSetlistDialog(songId: Long, onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Adicionar à setlist") },
+        title = { Text(stringResource(R.string.add_to_setlist_title)) },
         text = {
             if (sorted.isEmpty()) {
-                Text("Ainda não tens setlists. Cria uma no separador Setlists.")
+                Text(stringResource(R.string.no_setlists_yet))
             } else {
                 LazyColumn(Modifier.heightIn(max = 400.dp)) {
                     items(sorted, key = { it.setlist.id }) { item ->
                         val band = bandNames[item.setlist.bandId]
                         ListItem(
                             headlineContent = { Text(item.setlist.name) },
-                            supportingContent = { Text(band ?: "Sem banda") },
+                            supportingContent = { Text(band ?: stringResource(R.string.no_band)) },
                             modifier = Modifier.clickable {
                                 scope.launch {
                                     db.setlists().addSongs(item.setlist.id, listOf(songId))
-                                    Toast.makeText(context, "Adicionada a ${item.setlist.name}", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.added_to, item.setlist.name), Toast.LENGTH_SHORT).show()
                                     onDismiss()
                                 }
                             },
@@ -265,7 +267,7 @@ fun AddToSetlistDialog(songId: Long, onDismiss: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Fechar") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
     )
 }
 
@@ -322,10 +324,10 @@ fun EditSongScreen(id: Long, onBack: () -> Unit, onSaved: (Long, Boolean) -> Uni
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (id == 0L) "Nova música" else "Editar música") },
+                title = { Text(if (id == 0L) stringResource(R.string.new_song) else stringResource(R.string.edit_song)) },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
-                    TextButton(onClick = { save() }, enabled = loaded && title.isNotBlank()) { Text("Guardar") }
+                    TextButton(onClick = { save() }, enabled = loaded && title.isNotBlank()) { Text(stringResource(R.string.save)) }
                 },
             )
         },
@@ -340,7 +342,7 @@ fun EditSongScreen(id: Long, onBack: () -> Unit, onSaved: (Long, Boolean) -> Uni
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text("Título") },
+                label = { Text(stringResource(R.string.title)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth(),
@@ -348,7 +350,7 @@ fun EditSongScreen(id: Long, onBack: () -> Unit, onSaved: (Long, Boolean) -> Uni
             OutlinedTextField(
                 value = artist,
                 onValueChange = { artist = it },
-                label = { Text("Artista") },
+                label = { Text(stringResource(R.string.artist)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -356,15 +358,15 @@ fun EditSongScreen(id: Long, onBack: () -> Unit, onSaved: (Long, Boolean) -> Uni
             OutlinedTextField(
                 value = songKey,
                 onValueChange = { songKey = it },
-                label = { Text("Tom original (ex.: G, Am)") },
+                label = { Text(stringResource(R.string.original_key)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
             OutlinedTextField(
                 value = content,
                 onValueChange = { content = it },
-                label = { Text("Cifra") },
-                supportingText = { Text("Acordes na linha por cima da letra, ou entre [ ] no meio da letra.") },
+                label = { Text(stringResource(R.string.chord_sheet)) },
+                supportingText = { Text(stringResource(R.string.chord_sheet_help)) },
                 textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 14.sp),
                 minLines = 15,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),

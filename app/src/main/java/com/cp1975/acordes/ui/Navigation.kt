@@ -1,5 +1,7 @@
 package com.cp1975.acordes.ui
 
+import androidx.compose.ui.res.stringResource
+import com.cp1975.acordes.R
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -26,12 +28,12 @@ private const val SONGS = "songs"
 private const val SETLISTS = "setlists"
 private const val SITES = "sites"
 
-private data class Tab(val route: String, val label: String, val icon: ImageVector)
+private data class Tab(val route: String, val label: Int, val icon: ImageVector)
 
 private val TABS = listOf(
-    Tab(SONGS, "Músicas", Icons.Filled.MusicNote),
-    Tab(SETLISTS, "Setlists", Icons.Filled.LibraryMusic),
-    Tab(SITES, "Sites", Icons.Filled.Public),
+    Tab(SONGS, R.string.tab_songs, Icons.Filled.MusicNote),
+    Tab(SETLISTS, R.string.tab_setlists, Icons.Filled.LibraryMusic),
+    Tab(SITES, R.string.tab_sites, Icons.Filled.Public),
 )
 
 @Composable
@@ -55,7 +57,7 @@ fun AppNav() {
                             selected = route == tab.route,
                             onClick = { goTab(tab.route) },
                             icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(tab.label) },
+                            label = { Text(stringResource(tab.label)) },
                         )
                     }
                 }

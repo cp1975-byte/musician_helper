@@ -1,5 +1,7 @@
 package com.cp1975.acordes.ui
 
+import androidx.compose.ui.res.stringResource
+import com.cp1975.acordes.R
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,9 +38,12 @@ private val MARKS = Regex("\\p{Mn}+")
 fun String.normalized(): String = MARKS.replace(Normalizer.normalize(this, Normalizer.Form.NFD), "").lowercase()
 
 @Composable
+fun quantity(id: Int, n: Int): String = LocalContext.current.resources.getQuantityString(id, n, n)
+
+@Composable
 fun BackButton(onBack: () -> Unit) {
     IconButton(onClick = onBack) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
     }
 }
 
@@ -58,7 +63,7 @@ fun EmptyState(text: String, modifier: Modifier = Modifier) {
 fun NameDialog(
     title: String,
     initial: String = "",
-    label: String = "Nome",
+    label: String? = null,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
@@ -70,15 +75,15 @@ fun NameDialog(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text(label) },
+                label = { Text(label ?: stringResource(R.string.name)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(name.trim()) }, enabled = name.isNotBlank()) { Text("Guardar") }
+            TextButton(onClick = { onConfirm(name.trim()) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -86,7 +91,7 @@ fun NameDialog(
 fun ConfirmDialog(
     title: String,
     text: String,
-    confirmLabel: String = "Apagar",
+    confirmLabel: String? = null,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
@@ -94,7 +99,7 @@ fun ConfirmDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(text) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(confirmLabel) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(confirmLabel ?: stringResource(R.string.delete)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

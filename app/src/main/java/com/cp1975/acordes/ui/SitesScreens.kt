@@ -1,5 +1,7 @@
 package com.cp1975.acordes.ui
 
+import androidx.compose.ui.res.stringResource
+import com.cp1975.acordes.R
 import android.annotation.SuppressLint
 import android.content.MutableContextWrapper
 import android.graphics.Bitmap
@@ -79,16 +81,15 @@ fun SitesScreen(onOpen: (Long) -> Unit) {
     var adding by remember { mutableStateOf(false) }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Sites") }) },
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.tab_sites)) }) },
         floatingActionButton = {
-            FloatingActionButton(onClick = { adding = true }) { Icon(Icons.Filled.Add, contentDescription = "Adicionar site") }
+            FloatingActionButton(onClick = { adding = true }) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_site)) }
         },
     ) { p ->
         LazyColumn(Modifier.padding(p).fillMaxSize()) {
             item {
                 Text(
-                    "Abre um site, vai à página de uma música e carrega em Importar. " +
-                        "Podes adicionar qualquer site de cifras com o botão +.",
+                    stringResource(R.string.sites_help),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp),
@@ -100,7 +101,7 @@ fun SitesScreen(onOpen: (Long) -> Unit) {
                     headlineContent = { Text(site.name) },
                     supportingContent = { Text(site.url, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     trailingContent = {
-                        IconButton(onClick = { editing = site }) { Icon(Icons.Filled.Edit, contentDescription = "Editar site") }
+                        IconButton(onClick = { editing = site }) { Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.edit_site)) }
                     },
                     modifier = Modifier.clickable { onOpen(site.id) },
                 )
@@ -134,20 +135,20 @@ private fun SiteDialog(site: Site?, onDismiss: () -> Unit, onSave: (Site) -> Uni
     var selector by rememberSaveable { mutableStateOf(site?.selector.orEmpty()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (site == null) "Novo site" else "Editar site") },
+        title = { Text(if (site == null) stringResource(R.string.new_site) else stringResource(R.string.edit_site)) },
         text = {
             Column {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nome") },
+                    label = { Text(stringResource(R.string.name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
-                    label = { Text("Endereço") },
+                    label = { Text(stringResource(R.string.address)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -155,14 +156,14 @@ private fun SiteDialog(site: Site?, onDismiss: () -> Unit, onSave: (Site) -> Uni
                 OutlinedTextField(
                     value = selector,
                     onValueChange = { selector = it },
-                    label = { Text("Seletor CSS (opcional)") },
-                    supportingText = { Text("Só se a importação automática falhar. Ex.: pre, .letra, #cifra") },
+                    label = { Text(stringResource(R.string.css_selector)) },
+                    supportingText = { Text(stringResource(R.string.css_selector_help)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
                 if (onDelete != null) {
                     TextButton(onClick = onDelete, modifier = Modifier.padding(top = 8.dp)) {
-                        Text("Apagar site", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.delete_site), color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -176,9 +177,9 @@ private fun SiteDialog(site: Site?, onDismiss: () -> Unit, onSave: (Site) -> Uni
                         .copy(name = name.trim(), url = u, selector = selector.trim().ifBlank { null })
                     onSave(s)
                 },
-            ) { Text("Guardar") }
+            ) { Text(stringResource(R.string.save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -264,8 +265,7 @@ fun BrowserScreen(siteId: Long, onBack: () -> Unit, onOpenSong: (Long) -> Unit) 
                 if (result == null) {
                     importing = false
                     snackbar.showSnackbar(
-                        "Não encontrei acordes nesta página. Abre a página de uma música " +
-                            "ou define um seletor CSS para este site.",
+                        context.getString(R.string.import_failed),
                         duration = SnackbarDuration.Long,
                     )
                     return@launch
@@ -282,7 +282,7 @@ fun BrowserScreen(siteId: Long, onBack: () -> Unit, onOpenSong: (Long) -> Unit) 
                 } else {
                     db.songs().insert(
                         Song(
-                            title = result.title.ifBlank { "Sem título" },
+                            title = result.title.ifBlank { context.getString(R.string.untitled) },
                             artist = result.artist,
                             songKey = result.key,
                             content = result.content,
@@ -291,8 +291,8 @@ fun BrowserScreen(siteId: Long, onBack: () -> Unit, onOpenSong: (Long) -> Unit) 
                     )
                 }
                 importing = false
-                val msg = if (existing != null) "Atualizada: ${result.title}" else "Importada: ${result.title}"
-                val r = snackbar.showSnackbar(msg, actionLabel = "Abrir", duration = SnackbarDuration.Long)
+                val msg = context.getString(if (existing != null) R.string.updated else R.string.imported, result.title)
+                val r = snackbar.showSnackbar(msg, actionLabel = context.getString(R.string.open), duration = SnackbarDuration.Long)
                 if (r == SnackbarResult.ActionPerformed) onOpenSong(songId)
             }
         }
@@ -315,7 +315,7 @@ fun BrowserScreen(siteId: Long, onBack: () -> Unit, onOpenSong: (Long) -> Unit) 
                 },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
-                    IconButton(onClick = { webView.reload() }) { Icon(Icons.Filled.Refresh, contentDescription = "Recarregar") }
+                    IconButton(onClick = { webView.reload() }) { Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.reload)) }
                 },
             )
         },
@@ -330,7 +330,7 @@ fun BrowserScreen(siteId: Long, onBack: () -> Unit, onOpenSong: (Long) -> Unit) 
                         Icon(Icons.Filled.Download, contentDescription = null)
                     }
                 },
-                text = { Text("Importar") },
+                text = { Text(stringResource(R.string.import)) },
             )
         },
     ) { p ->

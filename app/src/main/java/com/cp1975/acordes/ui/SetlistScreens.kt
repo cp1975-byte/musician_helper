@@ -1,5 +1,7 @@
 package com.cp1975.acordes.ui
 
+import androidx.compose.ui.res.stringResource
+import com.cp1975.acordes.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,7 +77,6 @@ import kotlinx.coroutines.launch
 
 private data class SetlistEdit(val setlist: Setlist?, val bandId: Long?)
 
-private fun plural(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,18 +95,18 @@ fun SetlistsScreen(onOpen: (Long) -> Unit) {
     var deleteSetlist by remember { mutableStateOf<Setlist?>(null) }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Setlists") }) },
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.tab_setlists)) }) },
         floatingActionButton = {
             Box {
-                FloatingActionButton(onClick = { fabMenu = true }) { Icon(Icons.Filled.Add, contentDescription = "Criar") }
+                FloatingActionButton(onClick = { fabMenu = true }) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.create)) }
                 DropdownMenu(expanded = fabMenu, onDismissRequest = { fabMenu = false }) {
                     DropdownMenuItem(
-                        text = { Text("Nova banda (pasta)") },
+                        text = { Text(stringResource(R.string.new_band_folder)) },
                         leadingIcon = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
                         onClick = { fabMenu = false; newBand = true },
                     )
                     DropdownMenuItem(
-                        text = { Text("Nova setlist") },
+                        text = { Text(stringResource(R.string.new_setlist)) },
                         leadingIcon = { Icon(Icons.Filled.PlaylistAdd, contentDescription = null) },
                         onClick = { fabMenu = false; editSetlist = SetlistEdit(null, null) },
                     )
@@ -115,7 +116,7 @@ fun SetlistsScreen(onOpen: (Long) -> Unit) {
     ) { p ->
         if (bands.isEmpty() && setlists.isEmpty()) {
             EmptyState(
-                "Cria uma banda (pasta) e depois as setlists dentro dela.\n\nCarrega em + para começar.",
+                stringResource(R.string.setlists_empty),
                 Modifier.padding(p),
             )
         } else {
@@ -150,7 +151,7 @@ fun SetlistsScreen(onOpen: (Long) -> Unit) {
                 if (loose.isNotEmpty()) {
                     item(key = "loose") {
                         Text(
-                            "Sem banda",
+                            stringResource(R.string.no_band),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
@@ -171,21 +172,21 @@ fun SetlistsScreen(onOpen: (Long) -> Unit) {
     }
 
     if (newBand) {
-        NameDialog(title = "Nova banda", onDismiss = { newBand = false }) { name ->
+        NameDialog(title = stringResource(R.string.new_band), onDismiss = { newBand = false }) { name ->
             newBand = false
             scope.launch { db.setlists().insertBand(Band(name = name)) }
         }
     }
     renameBand?.let { band ->
-        NameDialog(title = "Mudar nome", initial = band.name, onDismiss = { renameBand = null }) { name ->
+        NameDialog(title = stringResource(R.string.rename), initial = band.name, onDismiss = { renameBand = null }) { name ->
             renameBand = null
             scope.launch { db.setlists().updateBand(band.copy(name = name)) }
         }
     }
     deleteBand?.let { band ->
         ConfirmDialog(
-            title = "Apagar ${band.name}?",
-            text = "As setlists desta banda não são apagadas: passam para \"Sem banda\".",
+            title = stringResource(R.string.delete_named_q, band.name),
+            text = stringResource(R.string.delete_band_text),
             onDismiss = { deleteBand = null },
             onConfirm = {
                 deleteBand = null
@@ -213,8 +214,8 @@ fun SetlistsScreen(onOpen: (Long) -> Unit) {
     }
     deleteSetlist?.let { s ->
         ConfirmDialog(
-            title = "Apagar ${s.name}?",
-            text = "As músicas continuam na biblioteca.",
+            title = stringResource(R.string.delete_named_q, s.name),
+            text = stringResource(R.string.delete_setlist_text),
             onDismiss = { deleteSetlist = null },
             onConfirm = {
                 deleteSetlist = null
@@ -244,14 +245,14 @@ private fun BandHeader(
             )
         },
         headlineContent = { Text(band.name, fontWeight = FontWeight.SemiBold) },
-        supportingContent = { Text(plural(count, "setlist", "setlists")) },
+        supportingContent = { Text(quantity(R.plurals.setlists_count, count)) },
         trailingContent = {
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Opções da banda") }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.band_options)) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Nova setlist aqui") }, onClick = { menu = false; onNewSetlist() })
-                    DropdownMenuItem(text = { Text("Mudar nome") }, onClick = { menu = false; onRename() })
-                    DropdownMenuItem(text = { Text("Apagar banda") }, onClick = { menu = false; onDelete() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.new_setlist_here)) }, onClick = { menu = false; onNewSetlist() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { menu = false; onRename() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.delete_band)) }, onClick = { menu = false; onDelete() })
                 }
             }
         },
@@ -272,13 +273,13 @@ private fun SetlistRow(
     ListItem(
         leadingContent = { Icon(Icons.Filled.LibraryMusic, contentDescription = null) },
         headlineContent = { Text(item.setlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = { Text(plural(item.songCount, "música", "músicas")) },
+        supportingContent = { Text(quantity(R.plurals.songs_count, item.songCount)) },
         trailingContent = {
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Opções da setlist") }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.setlist_options)) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Editar / mudar de banda") }, onClick = { menu = false; onEdit() })
-                    DropdownMenuItem(text = { Text("Apagar setlist") }, onClick = { menu = false; onDelete() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.edit_move_band)) }, onClick = { menu = false; onEdit() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.delete_setlist)) }, onClick = { menu = false; onDelete() })
                 }
             }
         },
@@ -297,19 +298,19 @@ private fun SetlistDialog(
     var bandId by remember { mutableStateOf(edit.bandId) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (edit.setlist == null) "Nova setlist" else "Editar setlist") },
+        title = { Text(if (edit.setlist == null) stringResource(R.string.new_setlist) else stringResource(R.string.edit_setlist)) },
         text = {
             Column {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nome (ex.: Concerto 12 Dez)") },
+                    label = { Text(stringResource(R.string.setlist_name_hint)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text("Banda", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+                Text(stringResource(R.string.band), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
                 Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
-                    val options = listOf<Pair<Long?, String>>(null to "Sem banda") + bands.map { it.id to it.name }
+                    val options = listOf<Pair<Long?, String>>(null to stringResource(R.string.no_band)) + bands.map { it.id to it.name }
                     options.forEach { (id, label) ->
                         Row(
                             Modifier.fillMaxWidth().clickable { bandId = id },
@@ -323,9 +324,9 @@ private fun SetlistDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(name.trim(), bandId) }, enabled = name.isNotBlank()) { Text("Guardar") }
+            TextButton(onClick = { onSave(name.trim(), bandId) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -354,19 +355,19 @@ fun SetlistScreen(id: Long, onBack: () -> Unit, onPlay: (Int) -> Unit) {
                 navigationIcon = { BackButton(onBack) },
                 actions = {
                     IconButton(onClick = { onPlay(0) }, enabled = !entries.isNullOrEmpty()) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = "Tocar setlist")
+                        Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.play_setlist))
                     }
                 },
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { adding = true }) { Icon(Icons.Filled.Add, contentDescription = "Adicionar músicas") }
+            FloatingActionButton(onClick = { adding = true }) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_songs)) }
         },
     ) { p ->
         val list = entries
         when {
             list == null -> Unit
-            list.isEmpty() -> EmptyState("Setlist vazia.\n\nCarrega em + para adicionar músicas.", Modifier.padding(p))
+            list.isEmpty() -> EmptyState(stringResource(R.string.setlist_empty), Modifier.padding(p))
             else -> LazyColumn(Modifier.padding(p).fillMaxSize()) {
                 itemsIndexed(list, key = { _, e -> e.entryId }) { i, e ->
                     ListItem(
@@ -379,18 +380,18 @@ fun SetlistScreen(id: Long, onBack: () -> Unit, onPlay: (Int) -> Unit) {
                                 e.song.songKey ?: com.cp1975.acordes.music.Chords.detectKey(e.song.content),
                                 e.song.transpose,
                             )
-                            Text(listOfNotNull(e.song.artist.ifBlank { null }, key?.let { "Tom: $it" }).joinToString(" · "))
+                            Text(listOfNotNull(e.song.artist.ifBlank { null }, key?.let { stringResource(R.string.key_label, it) }).joinToString(" · "))
                         },
                         trailingContent = {
                             Row {
                                 IconButton(onClick = { move(i, i - 1) }, enabled = i > 0) {
-                                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Subir")
+                                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.move_up))
                                 }
                                 IconButton(onClick = { move(i, i + 1) }, enabled = i < list.lastIndex) {
-                                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Descer")
+                                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.move_down))
                                 }
                                 IconButton(onClick = { scope.launch { db.setlists().deleteEntry(e.entryId) } }) {
-                                    Icon(Icons.Filled.Close, contentDescription = "Tirar da setlist")
+                                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.remove_from_setlist))
                                 }
                             }
                         },
@@ -421,19 +422,19 @@ private fun AddSongsDialog(songs: List<Song>, onDismiss: () -> Unit, onAdd: (Lis
     val filtered = remember(songs, query) { filterSongs(songs, query) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Adicionar músicas") },
+        title = { Text(stringResource(R.string.add_songs)) },
         text = {
             Column {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    placeholder = { Text("Pesquisar") },
+                    placeholder = { Text(stringResource(R.string.search)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (songs.isEmpty()) {
-                    Text("A biblioteca está vazia.", modifier = Modifier.padding(top = 16.dp))
+                    Text(stringResource(R.string.library_empty), modifier = Modifier.padding(top = 16.dp))
                 }
                 LazyColumn(Modifier.heightIn(max = 380.dp).padding(top = 8.dp)) {
                     items(filtered, key = { it.id }) { song ->
@@ -465,10 +466,10 @@ private fun AddSongsDialog(songs: List<Song>, onDismiss: () -> Unit, onAdd: (Lis
         },
         confirmButton = {
             TextButton(onClick = { onAdd(selected.toList()) }, enabled = selected.isNotEmpty()) {
-                Text(if (selected.isEmpty()) "Adicionar" else "Adicionar (${selected.size})")
+                Text(if (selected.isEmpty()) stringResource(R.string.add) else stringResource(R.string.add_n, selected.size))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -496,7 +497,7 @@ fun SetlistPlayScreen(setlistId: Long, startIndex: Int, onBack: () -> Unit, onEd
                 navigationIcon = { BackButton(onBack) },
                 actions = {
                     if (entry != null) {
-                        IconButton(onClick = { onEdit(entry.song.id) }) { Icon(Icons.Filled.Edit, contentDescription = "Editar") }
+                        IconButton(onClick = { onEdit(entry.song.id) }) { Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.edit)) }
                     }
                 },
             )
@@ -505,12 +506,12 @@ fun SetlistPlayScreen(setlistId: Long, startIndex: Int, onBack: () -> Unit, onEd
             BottomAppBar {
                 FilledTonalButton(onClick = { index = safeIndex - 1 }, enabled = safeIndex > 0, modifier = Modifier.padding(start = 8.dp)) {
                     Icon(Icons.Filled.ChevronLeft, contentDescription = null)
-                    Text("Anterior")
+                    Text(stringResource(R.string.previous))
                 }
                 Spacer(Modifier.weight(1f))
                 val next = entries.getOrNull(safeIndex + 1)
                 FilledTonalButton(onClick = { index = safeIndex + 1 }, enabled = next != null, modifier = Modifier.padding(end = 8.dp)) {
-                    Text(next?.song?.title ?: "Fim", maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
+                    Text(next?.song?.title ?: stringResource(R.string.end), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
                     Icon(Icons.Filled.ChevronRight, contentDescription = null)
                 }
             }

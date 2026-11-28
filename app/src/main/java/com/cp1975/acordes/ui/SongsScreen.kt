@@ -1,5 +1,7 @@
 package com.cp1975.acordes.ui
 
+import androidx.compose.ui.res.stringResource
+import com.cp1975.acordes.R
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,14 +48,14 @@ fun SongsScreen(onOpen: (Long) -> Unit, onNew: () -> Unit, onImport: () -> Unit)
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Músicas") },
+                title = { Text(stringResource(R.string.tab_songs)) },
                 actions = {
-                    IconButton(onClick = onImport) { Icon(Icons.Filled.Download, contentDescription = "Importar de um site") }
+                    IconButton(onClick = onImport) { Icon(Icons.Filled.Download, contentDescription = stringResource(R.string.import_from_site)) }
                 },
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = onNew) { Icon(Icons.Filled.Add, contentDescription = "Nova música") }
+            FloatingActionButton(onClick = onNew) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.new_song)) }
         },
     ) { p ->
         Column(Modifier.padding(p).fillMaxSize()) {
@@ -61,10 +63,10 @@ fun SongsScreen(onOpen: (Long) -> Unit, onNew: () -> Unit, onImport: () -> Unit)
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text("Pesquisar título, artista ou letra") },
+                placeholder = { Text(stringResource(R.string.search_songs_hint)) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = if (query.isNotEmpty()) {
-                    { IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Limpar") } }
+                    { IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.clear)) } }
                 } else {
                     null
                 },
@@ -73,10 +75,8 @@ fun SongsScreen(onOpen: (Long) -> Unit, onNew: () -> Unit, onImport: () -> Unit)
             val list = songs
             when {
                 list == null -> Unit
-                list.isEmpty() -> EmptyState(
-                    "Ainda não tens músicas.\n\nImporta-as no separador Sites, ou carrega em + para escrever uma.",
-                )
-                filtered.isEmpty() -> EmptyState("Nenhuma música encontrada.")
+                list.isEmpty() -> EmptyState(stringResource(R.string.songs_empty))
+                filtered.isEmpty() -> EmptyState(stringResource(R.string.no_songs_found))
                 else -> LazyColumn(Modifier.fillMaxSize()) {
                     items(filtered, key = { it.id }) { song -> SongRow(song) { onOpen(song.id) } }
                 }

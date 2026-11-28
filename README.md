@@ -11,6 +11,7 @@ App Android para guardar cifras (acordes e letra), no estilo do SongbookPro, com
   - Leitores próprios para **Cifra Club**, **Ultimate Guitar** e **Cifras.com.br**.
   - Noutros sites procura sozinho o bloco com mais acordes. Se não o encontrar, indicas um seletor CSS (ex.: `pre`, `.letra`) nas definições do site.
   - Se importares de novo a mesma página, a música é atualizada em vez de duplicada.
+- **Idiomas**: português (PT-PT), inglês, francês e espanhol. A app segue o idioma do telemóvel; no Android 13 ou mais recente também podes escolher o idioma só desta app em Definições → Sistema → Idiomas → Idiomas das apps.
 - O ecrã fica ligado enquanto uma cifra está aberta. O tamanho de letra ajusta-se com A− / A+.
 
 ## Instalar
