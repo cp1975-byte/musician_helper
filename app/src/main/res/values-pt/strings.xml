@@ -79,7 +79,7 @@
     <string name="imported">Importada: %1$s</string>
     <string name="updated">Atualizada: %1$s</string>
     <string name="reload">Recarregar</string>
-    <string name="import">Importar</string>
+    <string name="import_action">Importar</string>
     <plurals name="songs_count">
         <item quantity="one">%d música</item>
         <item quantity="many">%d músicas</item>

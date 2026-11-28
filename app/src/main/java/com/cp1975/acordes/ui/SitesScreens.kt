@@ -330,7 +330,7 @@ fun BrowserScreen(siteId: Long, onBack: () -> Unit, onOpenSong: (Long) -> Unit) 
                         Icon(Icons.Filled.Download, contentDescription = null)
                     }
                 },
-                text = { Text(stringResource(R.string.import)) },
+                text = { Text(stringResource(R.string.import_action)) },
             )
         },
     ) { p ->
