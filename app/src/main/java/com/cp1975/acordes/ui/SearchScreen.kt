@@ -269,13 +269,21 @@ fun SearchScreen(
         results = null
         scope.launch {
             val log = mutableListOf<String>()
-            val r = searchSite(context, s, query.trim(), log)
+            // Nunca deixar um erro de pesquisa fechar a app.
+            val r = try {
+                searchSite(context, s, query.trim(), log)?.distinctBy { it.url }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                log.add("Erro: ${e.javaClass.simpleName}: ${e.message}")
+                null
+            }
             searchLog = log.joinToString("\n")
             results = r
             failed = r == null
             searching = false
             // Vai buscando as primeiras versões em segundo plano, para abrirem logo.
-            r?.take(3)?.forEach { loadVersion(context, it, s) }
+            r?.take(3)?.forEach { runCatching { loadVersion(context, it, s) } }
         }
     }
 
@@ -286,7 +294,14 @@ fun SearchScreen(
         opening = r.url
         scope.launch {
             val log = mutableListOf<String>()
-            val song = loadVersion(context, r, site, log)
+            val song = try {
+                loadVersion(context, r, site, log)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                log.add("Erro: ${e.javaClass.simpleName}: ${e.message}")
+                null
+            }
             if (previewOf?.url != r.url) return@launch
             opening = null
             previewLog = (listOf(r.url) + log).joinToString("\n")
@@ -365,7 +380,7 @@ fun SearchScreen(
                 )
                 list == null -> EmptyState(stringResource(R.string.search_intro))
                 else -> LazyColumn(Modifier.fillMaxSize()) {
-                    items(list, key = { it.url }) { r -> ResultRow(r, loading = opening == r.url) { open(r) } }
+                    items(list) { r -> ResultRow(r, loading = opening == r.url) { open(r) } }
                 }
             }
         }

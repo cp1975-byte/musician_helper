@@ -28,6 +28,7 @@ fun AppNav() {
         backToMain()
     }
 
+    CrashReportDialog()
     NavHost(nav, startDestination = MAIN) {
         composable(MAIN) {
             MainScreen(

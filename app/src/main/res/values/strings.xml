@@ -202,6 +202,9 @@
     <string name="version_failed">This version could not be read. You can open it on the site and tap Import there.</string>
     <string name="open_on_site">Open on the site</string>
     <string name="technical_details">Technical details (send me a screenshot):</string>
+    <string name="crash_title">The app closed unexpectedly</string>
+    <string name="crash_text">Sorry! Share these details with whoever is developing the app so it can be fixed.</string>
+    <string name="share">Share</string>
     <plurals name="songs_count">
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>

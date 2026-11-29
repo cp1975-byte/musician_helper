@@ -201,6 +201,9 @@
     <string name="version_failed">No se pudo leer esta versión. Puedes abrirla en el sitio y pulsar Importar.</string>
     <string name="open_on_site">Abrir en el sitio</string>
     <string name="technical_details">Detalles técnicos (envíame una captura):</string>
+    <string name="crash_title">La app se cerró de forma inesperada</string>
+    <string name="crash_text">¡Lo siento! Comparte estos detalles con quien desarrolla la app para que se corrija.</string>
+    <string name="share">Compartir</string>
     <plurals name="songs_count">
         <item quantity="one">%d canción</item>
         <item quantity="many">%d canciones</item>
