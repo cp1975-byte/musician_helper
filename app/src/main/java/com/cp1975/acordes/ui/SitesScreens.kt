@@ -234,12 +234,12 @@ fun BrowserScreen(
     var currentUrl by remember { mutableStateOf("") }
     var canGoBack by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0) }
     var importing by remember { mutableStateOf(false) }
 
     val webView = remember {
         holder.webView ?: WebView(MutableContextWrapper(context)).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
+            com.cp1975.acordes.importer.PageFetcher.configure(this)
             settings.loadWithOverviewMode = true
             settings.useWideViewPort = true
             settings.builtInZoomControls = true
@@ -250,6 +250,12 @@ fun BrowserScreen(
     // O WebView sobrevive a rotações; aponta sempre para a Activity atual.
     (webView.context as? MutableContextWrapper)?.baseContext = context
     // Atualizado a cada composição para apontar para o estado atual deste ecrã.
+    webView.webChromeClient = object : android.webkit.WebChromeClient() {
+        override fun onProgressChanged(view: WebView?, newProgress: Int) {
+            progress = newProgress
+            loading = newProgress < 100
+        }
+    }
     webView.webViewClient = object : WebViewClient() {
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
             loading = true
@@ -399,7 +405,7 @@ fun BrowserScreen(
                 },
                 modifier = Modifier.fillMaxSize(),
             )
-            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (loading) LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
         }
     }
 }

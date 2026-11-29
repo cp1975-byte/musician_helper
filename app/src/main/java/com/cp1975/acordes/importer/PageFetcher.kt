@@ -36,6 +36,28 @@ object PageFetcher {
         cm.flush()
     }
 
+    /**
+     * Prepara um WebView para se comportar como o Chrome normal: cookies de terceiros (avisos de cookies),
+     * sem a marca "wv" de browser embutido e com tudo o que as páginas modernas precisam.
+     */
+    @SuppressLint("SetJavaScriptEnabled")
+    fun configure(wv: WebView, userAgent: String? = null) {
+        val s = wv.settings
+        s.javaScriptEnabled = true
+        s.domStorageEnabled = true
+        @Suppress("DEPRECATION")
+        s.databaseEnabled = true
+        s.loadsImagesAutomatically = true
+        s.mediaPlaybackRequiresUserGesture = true
+        s.javaScriptCanOpenWindowsAutomatically = false
+        s.setSupportMultipleWindows(false)
+        s.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        s.userAgentString = userAgent ?: s.userAgentString.replace("; wv", "").replace(Regex("Version/\\d+\\.\\d+ "), "")
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
+        wv.webChromeClient = android.webkit.WebChromeClient()
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     suspend fun fetch(context: Context, url: String, settleMs: Long = 900, timeoutMs: Long = 25_000): String? =
         withContext(Dispatchers.Main) {
@@ -57,9 +79,8 @@ object PageFetcher {
                             finish(runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull())
                         }
                     }
-                    wv.settings.javaScriptEnabled = true
-                    wv.settings.domStorageEnabled = true
-                    wv.settings.userAgentString = DESKTOP_UA
+                    configure(wv, DESKTOP_UA)
+                    wv.settings.loadsImagesAutomatically = false // mais rápido: não precisamos das imagens
                     wv.webViewClient = object : WebViewClient() {
                         override fun onPageFinished(view: WebView?, url: String?) {
                             // Espera um pouco: algumas páginas ainda acabam de se montar depois do "fim".

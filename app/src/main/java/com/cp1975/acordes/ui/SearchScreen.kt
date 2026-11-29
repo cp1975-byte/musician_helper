@@ -194,6 +194,14 @@ private suspend fun loadVersion(
             artist = result.artist.ifBlank { s.artist },
             key = s.key ?: result.key,
         )
+    } ?: run {
+        // Cifra Club: tenta também a versão para imprimir (página mais simples).
+        if ("cifraclub" !in result.url) return null
+        val print = result.url.trimEnd('/') + "/imprimir.html"
+        log?.add("A tentar a versão para imprimir…")
+        Fetch.parse(context, print, browserSettleMs = 1500, log = log, diagnose = true) { html ->
+            Importer.import(html, result.url, site?.selector)
+        }?.let { s -> s.copy(title = result.title.ifBlank { s.title }, artist = result.artist.ifBlank { s.artist }) }
     } ?: return null
     VersionCache.put(result.url, song)
     return song
