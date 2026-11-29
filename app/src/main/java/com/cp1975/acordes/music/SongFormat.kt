@@ -18,8 +18,8 @@ object SongFormat {
         val body: String,
     )
 
-    private val DIRECTIVE = Regex("^\\s*\\{\\s*([A-Za-z_-]+)\\s*(?::\\s*(.*?))?\\s*}\\s*$")
-    private val INLINE = Regex("\\[([^\\]]+)]")
+    private val DIRECTIVE = Regex("^\\s*\\{\\s*([A-Za-z_-]+)\\s*(?::\\s*(.*?))?\\s*\\}\\s*$")
+    private val INLINE = Regex("\\[([^\\]]+)\\]")
     private val META = Regex(
         "^(title|artist|author|key|capo|tempo|bpm|time|time signature|copyright|ccli|duration|keywords|album|year)\\s*:\\s*(.*)$",
         RegexOption.IGNORE_CASE,

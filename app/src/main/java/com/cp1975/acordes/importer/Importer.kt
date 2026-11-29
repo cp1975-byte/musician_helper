@@ -78,8 +78,8 @@ object Importer {
             if (raw.isNotBlank()) {
                 val content = clean(
                     raw.replace("\r\n", "\n")
-                        .replace(Regex("\\[/?tab]"), "")
-                        .replace(Regex("\\[ch](.*?)\\[/ch]"), "$1"),
+                        .replace(Regex("\\[/?tab\\]"), "")
+                        .replace(Regex("\\[ch\\](.*?)\\[/ch\\]"), "$1"),
                 )
                 val tab = page?.optJSONObject("tab")
                 val meta = metaTitle(doc)

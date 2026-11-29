@@ -24,7 +24,7 @@ object Chords {
     )
     // Palavras separadas por espaços, incluindo os "invisíveis" (non-breaking space) que alguns sites usam.
     private val TOKEN = Regex("[^\\s\\u00A0\\u2007\\u202F]+")
-    private val BRACKET = Regex("\\[([^\\]\\s]+)]")
+    private val BRACKET = Regex("\\[([^\\]\\s]+)\\]")
 
     data class Chord(val root: String, val suffix: String, val bass: String?)
 
