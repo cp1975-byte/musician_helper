@@ -81,13 +81,42 @@ object PageFetcher {
                     }
                     configure(wv, DESKTOP_UA)
                     wv.settings.loadsImagesAutomatically = false // mais rápido: não precisamos das imagens
+                    // Não espera que a página carregue tudo (os anúncios podem nunca acabar):
+                    // assim que o texto estiver pronto, espera um pouco e lê.
+                    var readySince = 0L
+                    val poll = object : Runnable {
+                        override fun run() {
+                            if (done) return
+                            wv.evaluateJavascript(
+                                "(function(){return document.readyState+'|'+(document.body?document.body.innerText.length:0);})()",
+                            ) { raw ->
+                                val v = runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull().orEmpty()
+                                val state = v.substringBefore('|')
+                                val len = v.substringAfter('|', "0").toIntOrNull() ?: 0
+                                if ((state == "interactive" || state == "complete") && len > 300) {
+                                    if (readySince == 0L) readySince = System.currentTimeMillis()
+                                    if (System.currentTimeMillis() - readySince >= settleMs) {
+                                        handler.post(grab)
+                                        return@evaluateJavascript
+                                    }
+                                }
+                                handler.postDelayed(this, 500)
+                            }
+                        }
+                    }
                     wv.webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                            // Endereços "abrir na app" (intent://, market://...) são ignorados.
+                            val scheme = request?.url?.scheme?.lowercase()
+                            return scheme != "http" && scheme != "https"
+                        }
+
                         override fun onPageFinished(view: WebView?, url: String?) {
-                            // Espera um pouco: algumas páginas ainda acabam de se montar depois do "fim".
                             handler.removeCallbacks(grab)
                             handler.postDelayed(grab, settleMs)
                         }
                     }
+                    handler.postDelayed(poll, 1000)
                     cont.invokeOnCancellation { handler.post { finish(null) } }
                     wv.loadUrl(url)
                 }

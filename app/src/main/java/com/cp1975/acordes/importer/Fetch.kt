@@ -12,8 +12,9 @@ import java.nio.charset.Charset
  * e só se o site o recusar é que se usa o browser invisível.
  */
 object Fetch {
+    // Como um computador: em telemóveis alguns sites (ex.: Cifra Club) tentam mandar para a app deles.
     private const val UA =
-        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 
     sealed class Http {
         data class Ok(val body: String) : Http()

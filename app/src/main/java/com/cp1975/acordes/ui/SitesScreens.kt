@@ -257,6 +257,12 @@ fun BrowserScreen(
         }
     }
     webView.webViewClient = object : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+            // Fica no site: endereços "abrir na app" (intent://, market://, cifraclub://...) são ignorados.
+            val scheme = request?.url?.scheme?.lowercase()
+            return scheme != "http" && scheme != "https"
+        }
+
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
             loading = true
             if (url != null) currentUrl = url
