@@ -6,8 +6,10 @@ package com.cp1975.acordes.music
  * do acorde, com o baixo certo. Assim funciona para qualquer acorde (C7M, Am7(9), D/F#, G4...).
  */
 object ChordShapes {
-    private val TUNING = intArrayOf(40, 45, 50, 55, 59, 64) // E A D G B E
-    private const val STRINGS = 6
+    enum class Instrument(val tuning: IntArray, val reentrant: Boolean) {
+        GUITAR(intArrayOf(40, 45, 50, 55, 59, 64), false), // E A D G B E
+        UKULELE(intArrayOf(67, 60, 64, 69), true), // G C E A (G agudo)
+    }
 
     /** frets[i]: -1 = não tocar, 0 = solta, n = casa. i = 0 é a 6.ª corda (Mi grave). */
     data class Shape(val frets: List<Int>, val baseFret: Int)
@@ -72,14 +74,18 @@ object ChordShapes {
         return Tones(req, opt)
     }
 
-    fun shape(chord: String): Shape? = cache.getOrPut(chord) { compute(chord) }
+    fun shape(chord: String, instrument: Instrument = Instrument.GUITAR): Shape? =
+        cache.getOrPut("${instrument.name}|$chord") { compute(chord, instrument) }
 
-    private fun compute(chord: String): Shape? {
+    private fun compute(chord: String, instrument: Instrument): Shape? {
+        val TUNING = instrument.tuning
+        val STRINGS = TUNING.size
         val c = Chords.parse(chord) ?: return null
         val root = Chords.noteIndex(c.root) ?: return null
         val bass = c.bass?.let { Chords.noteIndex(it) } ?: root
         val t = tones(c.suffix)
-        val required = t.required.map { (it + root) % 12 }.toSet() + bass
+        // No ukulele (G agudo) não há "baixo": basta ter as notas do acorde.
+        val required = t.required.map { (it + root) % 12 }.toSet() + if (instrument.reentrant) emptySet() else setOf(bass)
         val allowed = required + t.optional.map { (it + root) % 12 }
 
         var best: Shape? = null
@@ -97,7 +103,7 @@ object ChordShapes {
             }
             fun rec(s: Int) {
                 if (s == STRINGS) {
-                    val score = score(frets, required, bass, t.optional.map { (it + root) % 12 }.toSet(), lo)
+                    val score = score(frets, required, bass, t.optional.map { (it + root) % 12 }.toSet(), lo, instrument)
                     if (score > bestScore) {
                         bestScore = score
                         val fretted = frets.filter { it > 0 }
@@ -117,12 +123,21 @@ object ChordShapes {
         return if (bestScore == Double.NEGATIVE_INFINITY) null else best
     }
 
-    private fun score(frets: IntArray, required: Set<Int>, bass: Int, optional: Set<Int>, lo: Int): Double {
+    private fun score(
+        frets: IntArray,
+        required: Set<Int>,
+        bass: Int,
+        optional: Set<Int>,
+        lo: Int,
+        instrument: Instrument,
+    ): Double {
+        val TUNING = instrument.tuning
+        val STRINGS = TUNING.size
         val played = frets.indices.filter { frets[it] >= 0 }
-        if (played.size < 3) return Double.NEGATIVE_INFINITY
+        if (played.size < if (instrument.reentrant) STRINGS else 3) return Double.NEGATIVE_INFINITY
         val lowest = played.first()
         val highest = played.last()
-        if ((TUNING[lowest] + frets[lowest]) % 12 != bass) return Double.NEGATIVE_INFINITY
+        if (!instrument.reentrant && (TUNING[lowest] + frets[lowest]) % 12 != bass) return Double.NEGATIVE_INFINITY
         val pcs = played.map { (TUNING[it] + frets[it]) % 12 }.toSet()
         if (!pcs.containsAll(required)) return Double.NEGATIVE_INFINITY
 

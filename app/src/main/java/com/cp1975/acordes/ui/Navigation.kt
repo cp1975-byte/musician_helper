@@ -72,6 +72,7 @@ fun AppNav() {
                     onNew = { nav.navigate("edit/0") },
                     onImport = { goTab(SITES) },
                     onSettings = { nav.navigate("settings") },
+                    onSearchOnline = { nav.navigate("search") },
                 )
             }
             composable("song/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
@@ -96,6 +97,20 @@ fun AppNav() {
                     },
                 )
             }
+            composable(
+                "search?setlist={setlist}&q={q}",
+                arguments = listOf(
+                    navArgument("setlist") { type = NavType.LongType; defaultValue = -1L },
+                    navArgument("q") { type = NavType.StringType; nullable = true; defaultValue = null },
+                ),
+            ) {
+                SearchScreen(
+                    setlistId = it.arguments?.getLong("setlist")?.takeIf { s -> s > 0 },
+                    initialQuery = it.arguments?.getString("q"),
+                    onBack = { nav.popBackStack() },
+                    onOpenSong = { songId -> nav.navigate("song/$songId") },
+                )
+            }
             composable("settings") {
                 SettingsScreen(onBack = { nav.popBackStack() })
             }
@@ -108,7 +123,7 @@ fun AppNav() {
                     id = id,
                     onBack = { nav.popBackStack() },
                     onPlay = { index -> nav.navigate("play/$id/$index") },
-                    onSearchOnline = { siteId, q -> nav.navigate("browser/$siteId?setlist=$id&q=${Uri.encode(q)}") },
+                    onSearchOnline = { q -> nav.navigate("search?setlist=$id&q=${Uri.encode(q)}") },
                 )
             }
             composable(

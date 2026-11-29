@@ -341,7 +341,7 @@ fun SetlistScreen(
     id: Long,
     onBack: () -> Unit,
     onPlay: (Int) -> Unit,
-    onSearchOnline: (siteId: Long, query: String) -> Unit,
+    onSearchOnline: (query: String) -> Unit,
 ) {
     val db = rememberDb()
     val scope = rememberCoroutineScope()
@@ -350,8 +350,6 @@ fun SetlistScreen(
     val allSongs by remember { db.songs().observeAll() }.collectAsState(initial = emptyList())
     var adding by remember { mutableStateOf(false) }
     var addMenu by remember { mutableStateOf(false) }
-    var searchOnline by remember { mutableStateOf<String?>(null) }
-    val sites by remember { db.sites().observeAll() }.collectAsState(initial = emptyList())
     val context = LocalContext.current
     val keyLabel = stringResource(R.string.key_label, "%s")
 
@@ -395,7 +393,7 @@ fun SetlistScreen(
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.search_online)) },
                         leadingIcon = { Icon(Icons.Filled.TravelExplore, contentDescription = null) },
-                        onClick = { addMenu = false; searchOnline = "" },
+                        onClick = { addMenu = false; onSearchOnline("") },
                     )
                 }
             }
@@ -450,18 +448,7 @@ fun SetlistScreen(
             },
             onSearchOnline = { q ->
                 adding = false
-                searchOnline = q
-            },
-        )
-    }
-    searchOnline?.let { initial ->
-        OnlineSearchDialog(
-            initialQuery = initial,
-            sites = sites,
-            onDismiss = { searchOnline = null },
-            onSearch = { siteId, q ->
-                searchOnline = null
-                onSearchOnline(siteId, q)
+                onSearchOnline(q)
             },
         )
     }
@@ -616,80 +603,4 @@ fun shareSetlist(context: android.content.Context, name: String, entries: List<S
         putExtra(android.content.Intent.EXTRA_TEXT, text)
     }
     runCatching { context.startActivity(android.content.Intent.createChooser(send, name)) }
-}
-
-private const val PREF_LAST_SITE = "lastSearchSite"
-
-/** Escolher o site e o termo para procurar uma música online e juntá-la a esta setlist. */
-@Composable
-private fun OnlineSearchDialog(
-    initialQuery: String,
-    sites: List<Site>,
-    onDismiss: () -> Unit,
-    onSearch: (siteId: Long, query: String) -> Unit,
-) {
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE) }
-    var query by rememberSaveable { mutableStateOf(initialQuery) }
-    var siteId by rememberSaveable { mutableStateOf(prefs.getLong(PREF_LAST_SITE, -1L)) }
-    val selected = sites.firstOrNull { it.id == siteId } ?: sites.firstOrNull()
-
-    fun go() {
-        val s = selected ?: return
-        if (query.isBlank()) return
-        prefs.edit().putLong(PREF_LAST_SITE, s.id).apply()
-        onSearch(s.id, query.trim())
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.search_online)) },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = { Text(stringResource(R.string.search_online_hint)) },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                    singleLine = true,
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                        imeAction = androidx.compose.ui.text.input.ImeAction.Search,
-                    ),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { go() }),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    stringResource(R.string.site),
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
-                )
-                if (sites.isEmpty()) {
-                    Text(stringResource(R.string.no_sites))
-                }
-                Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
-                    sites.forEach { s ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { siteId = s.id },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = selected?.id == s.id, onClick = { siteId = s.id })
-                            Text(s.name)
-                        }
-                    }
-                }
-                Text(
-                    stringResource(R.string.search_online_help),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { go() }, enabled = selected != null && query.isNotBlank()) {
-                Text(stringResource(R.string.search))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
 }

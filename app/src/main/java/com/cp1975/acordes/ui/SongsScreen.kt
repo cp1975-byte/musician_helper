@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.TravelExplore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.SnackbarHost
@@ -48,7 +49,13 @@ import com.cp1975.acordes.data.Song
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SongsScreen(onOpen: (Long) -> Unit, onNew: () -> Unit, onImport: () -> Unit, onSettings: () -> Unit) {
+fun SongsScreen(
+    onOpen: (Long) -> Unit,
+    onNew: () -> Unit,
+    onImport: () -> Unit,
+    onSettings: () -> Unit,
+    onSearchOnline: () -> Unit,
+) {
     val db = rememberDb()
     val songs by remember { db.songs().observeAll() }.collectAsState(initial = null)
     var query by rememberSaveable { mutableStateOf("") }
@@ -69,7 +76,9 @@ fun SongsScreen(onOpen: (Long) -> Unit, onNew: () -> Unit, onImport: () -> Unit,
             TopAppBar(
                 title = { Text(stringResource(R.string.tab_songs)) },
                 actions = {
-                    IconButton(onClick = onImport) { Icon(Icons.Filled.Download, contentDescription = stringResource(R.string.import_from_site)) }
+                    IconButton(onClick = onSearchOnline) {
+                        Icon(Icons.Filled.TravelExplore, contentDescription = stringResource(R.string.search_online))
+                    }
                     IconButton(onClick = { importFiles.launch(arrayOf("*/*")) }) {
                         Icon(Icons.Filled.Description, contentDescription = stringResource(R.string.import_files))
                     }

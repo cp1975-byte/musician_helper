@@ -104,7 +104,11 @@ object Chords {
     }
 
     /** Transpõe uma linha de acordes mantendo cada acorde na coluna original (alinhado com a letra). */
-    fun transposeChordLine(line: String, semitones: Int, flats: Boolean): String {
+    fun transposeChordLine(line: String, semitones: Int, flats: Boolean): String =
+        mapChordLine(line) { transposeToken(it, semitones, flats) }
+
+    /** Aplica [f] a cada palavra da linha, mantendo cada uma na coluna original (alinhada com a letra). */
+    private fun mapChordLine(line: String, f: (String) -> String): String {
         val sb = StringBuilder()
         for (m in TOKEN.findAll(line)) {
             val col = m.range.first
@@ -113,9 +117,63 @@ object Chords {
             } else if (sb.isNotEmpty()) {
                 sb.append(' ')
             }
-            sb.append(transposeToken(m.value, semitones, flats))
+            sb.append(f(m.value))
         }
         return sb.toString()
+    }
+
+    // ---------- notação (só para mostrar) ----------
+
+    enum class Notation { STANDARD, LATIN, GERMAN }
+
+    private val LATIN = mapOf('C' to "Do", 'D' to "Re", 'E' to "Mi", 'F' to "Fa", 'G' to "Sol", 'A' to "La", 'B' to "Si")
+
+    private fun noteIn(note: String, notation: Notation): String = when (notation) {
+        Notation.STANDARD -> note
+        Notation.LATIN -> (LATIN[note.first()] ?: note.take(1)) + note.drop(1)
+        Notation.GERMAN -> when (note) {
+            "B" -> "H"
+            "Bb" -> "B"
+            else -> note
+        }
+    }
+
+    /** Nome do acorde na notação escolhida, ex.: "F#m7/C#" -> "Fa#m7/Do#". */
+    fun displayChord(chord: String, notation: Notation): String {
+        if (notation == Notation.STANDARD) return chord
+        val c = parse(chord) ?: return chord
+        return noteIn(c.root, notation) + c.suffix + (c.bass?.let { "/" + noteIn(it, notation) } ?: "")
+    }
+
+    private fun displayToken(token: String, notation: Notation): String {
+        if (isChord(token)) return displayChord(token, notation)
+        val (prefix, core, suffix) = splitWrapped(token)
+        return if (core.isNotEmpty() && isChord(core)) prefix + displayChord(core, notation) + suffix else token
+    }
+
+    /** Converte uma linha para mostrar; [isChordLine] deve ser calculado antes (na notação padrão). */
+    fun displayLine(line: String, chordLine: Boolean, notation: Notation): String {
+        if (notation == Notation.STANDARD) return line
+        return if (chordLine) {
+            mapChordLine(line) { displayToken(it, notation) }
+        } else {
+            BRACKET.replace(line) { m ->
+                val inner = m.groupValues[1]
+                if (isChord(inner)) "[" + displayChord(inner, notation) + "]" else m.value
+            }
+        }
+    }
+
+    /** Linha só com letra (sem acordes): para cantores ou para projetar. */
+    fun lyricsOnly(text: String): String {
+        val out = mutableListOf<String>()
+        for (line in text.lines()) {
+            if (isChordLine(line)) continue
+            val l = BRACKET.replace(line) { m -> if (isChord(m.groupValues[1])) "" else m.value }
+            if (l.isBlank() && (out.isEmpty() || out.last().isBlank())) continue
+            out.add(l.trimEnd())
+        }
+        return out.joinToString("\n").trim('\n')
     }
 
     fun transposeText(text: String, semitones: Int, flats: Boolean): String {

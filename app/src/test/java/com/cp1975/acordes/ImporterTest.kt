@@ -70,3 +70,47 @@ class SiteSearchTest {
         )
     }
 }
+
+class SearchParsersTest {
+    private val sp = com.cp1975.acordes.importer.SearchParsers
+
+    @Test
+    fun ultimateGuitarResults() {
+        val json = """{"store":{"page":{"data":{"results":[
+            {"song_name":"Wonderwall","artist_name":"Oasis","type":"Tabs","version":1,"rating":4.5,"votes":300,"tab_url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-tabs-1"},
+            {"song_name":"Wonderwall","artist_name":"Oasis","type":"Chords","version":2,"rating":4.0,"votes":10,"tab_url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-chords-2"},
+            {"song_name":"Wonderwall","artist_name":"Oasis","type":"Chords","version":1,"rating":4.8,"votes":5000,"tonality_name":"F#m","tab_url":"https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-chords-1"},
+            {"song_name":"Wonderwall","artist_name":"Oasis","type":"Pro","marketing_type":"TabPro"}
+        ]}}}}"""
+        val html = "<html><body><div class=\"js-store\" data-content=\"${json.replace("\"", "&quot;")}\"></div></body></html>"
+        val r = sp.parseUltimateGuitar(html)
+        assertEquals(3, r.size)
+        assertEquals("https://tabs.ultimate-guitar.com/tab/oasis/wonderwall-chords-1", r[0].url)
+        assertEquals("F#m", r[0].key)
+        assertEquals(4.8, r[0].rating!!, 0.001)
+        assertEquals("Chords", r[1].type)
+        assertEquals("Tabs", r[2].type)
+    }
+
+    @Test
+    fun duckDuckGoResults() {
+        val html = """<html><body>
+            <a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.cifraclub.com.br%2Foasis%2Fwonderwall%2F&rut=x">Wonderwall - Oasis - Cifra Club</a>
+            <a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.cifraclub.com.br%2Foasis%2F&rut=y">Oasis - Cifra Club</a>
+            <a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.outro.com%2Fa%2Fb%2F">Outro site</a>
+            <a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.cifraclub.com.br%2Foasis%2Fwonderwall%2Fsimplificada.html">Wonderwall (simplificada) - Oasis - Cifra Club</a>
+        </body></html>"""
+        val r = sp.parseDuckDuckGo(html, "cifraclub.com.br", "Cifra Club")
+        assertEquals(2, r.size)
+        assertEquals("Wonderwall", r[0].title)
+        assertEquals("Oasis", r[0].artist)
+        assertEquals("https://www.cifraclub.com.br/oasis/wonderwall/", r[0].url)
+    }
+
+    @Test
+    fun stars() {
+        assertEquals("★★★★½", sp.stars(4.5))
+        assertEquals("★★★★★", sp.stars(4.9))
+        assertEquals("★★★☆☆", sp.stars(3.1))
+    }
+}

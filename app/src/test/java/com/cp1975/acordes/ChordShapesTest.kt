@@ -50,3 +50,35 @@ class ChordShapesTest {
         assertEquals(8, r.cents)
     }
 }
+
+class NotationTest {
+    @Test
+    fun latinAndGerman() {
+        val latin = com.cp1975.acordes.music.Chords.Notation.LATIN
+        val german = com.cp1975.acordes.music.Chords.Notation.GERMAN
+        assertEquals("Fa#m7/Do#", com.cp1975.acordes.music.Chords.displayChord("F#m7/C#", latin))
+        assertEquals("Sol", com.cp1975.acordes.music.Chords.displayChord("G", latin))
+        assertEquals("H7", com.cp1975.acordes.music.Chords.displayChord("B7", german))
+        assertEquals("B", com.cp1975.acordes.music.Chords.displayChord("Bb", german))
+        // Alinhamento mantém-se mesmo com nomes mais compridos.
+        assertEquals("Sol     Re/Fa#", com.cp1975.acordes.music.Chords.displayLine("G       D/F#", true, latin))
+        assertEquals("Olá [La]mundo", com.cp1975.acordes.music.Chords.displayLine("Olá [A]mundo", false, latin))
+    }
+
+    @Test
+    fun lyricsOnly() {
+        val text = "Intro: G C\n\nG       C\nOlá mundo\n[Am]Outra [F]linha\n\n\nFim"
+        assertEquals("Olá mundo\nOutra linha\n\nFim", com.cp1975.acordes.music.Chords.lyricsOnly(text))
+    }
+
+    @Test
+    fun ukulele() {
+        val u = ChordShapes.Instrument.UKULELE
+        fun n(c: String) = ChordShapes.shape(c, u)!!.notation()
+        assertEquals("0003", n("C"))
+        assertEquals("2000", n("Am"))
+        assertEquals("0232", n("G"))
+        assertEquals("2010", n("F"))
+        assertEquals("2220", n("D"))
+    }
+}

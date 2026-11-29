@@ -23,7 +23,7 @@
     <string name="new_song">Nova música</string>
     <string name="edit_song">Editar música</string>
     <string name="search_songs_hint">Pesquisar título, artista ou letra</string>
-    <string name="songs_empty">Ainda não tens músicas.\n\nImporta-as no separador Sites, ou carrega em + para escrever uma.</string>
+    <string name="songs_empty">Ainda não tens músicas.\n\nCarrega no globo para procurar online, ou em + para escrever uma.</string>
     <string name="no_songs_found">Nenhuma música encontrada.</string>
     <string name="transpose_down">Descer meio-tom</string>
     <string name="transpose_up">Subir meio-tom</string>
@@ -154,6 +154,12 @@
     <string name="search_url">Endereço de pesquisa (opcional)</string>
     <string name="search_url_help" formatted="false">Usa %s no lugar do termo. Se ficar vazio, pesquisa no Google dentro deste site.</string>
     <string name="imported_to_setlist">%1$s importada e adicionada a %2$s</string>
+    <string name="adding_to">A adicionar a %1$s</string>
+    <string name="search_failed">Não foi possível contactar esta fonte. Verifica a ligação à internet e tenta outra vez.</string>
+    <string name="search_intro">Escolhe a fonte, escreve a música ou o artista e escolhe uma das versões.</string>
+    <string name="search_no_results">Nenhuma versão encontrada. Experimenta outras palavras ou outra fonte.</string>
+    <string name="save_to_library">Guardar na biblioteca</string>
+    <string name="save_to_setlist">Guardar e juntar a %1$s</string>
     <plurals name="songs_count">
         <item quantity="one">%d música</item>
         <item quantity="many">%d músicas</item>

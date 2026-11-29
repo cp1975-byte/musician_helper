@@ -23,7 +23,7 @@
     <string name="new_song">Nouveau morceau</string>
     <string name="edit_song">Modifier le morceau</string>
     <string name="search_songs_hint">Rechercher titre, artiste ou paroles</string>
-    <string name="songs_empty">Tu n\'as encore aucun morceau.\n\nImporte-les depuis l\'onglet Sites, ou appuie sur + pour en écrire un.</string>
+    <string name="songs_empty">Tu n\'as encore aucun morceau.\n\nAppuie sur le globe pour chercher en ligne, ou sur + pour en écrire un.</string>
     <string name="no_songs_found">Aucun morceau trouvé.</string>
     <string name="transpose_down">Descendre d\'un demi-ton</string>
     <string name="transpose_up">Monter d\'un demi-ton</string>
@@ -154,6 +154,12 @@
     <string name="search_url">Adresse de recherche (facultatif)</string>
     <string name="search_url_help" formatted="false">Mets %s à la place du terme. Si vide, Google cherche dans ce site.</string>
     <string name="imported_to_setlist">%1$s importé et ajouté à %2$s</string>
+    <string name="adding_to">Ajout à %1$s</string>
+    <string name="search_failed">Impossible de joindre cette source. Vérifie la connexion internet et réessaie.</string>
+    <string name="search_intro">Choisis une source, tape le morceau ou l\'artiste et choisis une des versions.</string>
+    <string name="search_no_results">Aucune version trouvée. Essaie d\'autres mots ou une autre source.</string>
+    <string name="save_to_library">Enregistrer dans la bibliothèque</string>
+    <string name="save_to_setlist">Enregistrer et ajouter à %1$s</string>
     <plurals name="songs_count">
         <item quantity="one">%d morceau</item>
         <item quantity="many">%d morceaux</item>

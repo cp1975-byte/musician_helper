@@ -24,7 +24,7 @@
     <string name="new_song">New song</string>
     <string name="edit_song">Edit song</string>
     <string name="search_songs_hint">Search title, artist or lyrics</string>
-    <string name="songs_empty">You have no songs yet.\n\nImport them from the Sites tab, or tap + to write one.</string>
+    <string name="songs_empty">You have no songs yet.\n\nTap the globe icon to search online, or + to write one.</string>
     <string name="no_songs_found">No songs found.</string>
     <string name="transpose_down">Down a half step</string>
     <string name="transpose_up">Up a half step</string>
@@ -155,6 +155,12 @@
     <string name="search_url">Search address (optional)</string>
     <string name="search_url_help" formatted="false">Use %s where the search term goes. If empty, Google searches inside this site.</string>
     <string name="imported_to_setlist">%1$s imported and added to %2$s</string>
+    <string name="adding_to">Adding to %1$s</string>
+    <string name="search_failed">Could not reach this source. Check the internet connection and try again.</string>
+    <string name="search_intro">Choose a source, type the song or artist and pick one of the versions.</string>
+    <string name="search_no_results">No versions found. Try other words or another source.</string>
+    <string name="save_to_library">Save to library</string>
+    <string name="save_to_setlist">Save and add to %1$s</string>
     <plurals name="songs_count">
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>
