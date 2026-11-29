@@ -222,6 +222,7 @@ fun BrowserScreen(
     onOpenSong: (Long) -> Unit,
     setlistId: Long? = null,
     query: String? = null,
+    startUrl: String? = null,
 ) {
     val db = rememberDb()
     val context = LocalContext.current
@@ -274,7 +275,13 @@ fun BrowserScreen(
     LaunchedEffect(site?.url) {
         val s = site
         if (s != null && webView.url == null) {
-            webView.loadUrl(if (query.isNullOrBlank()) s.url else SiteSearch.url(s.url, s.searchUrl, query))
+            webView.loadUrl(
+                when {
+                    !startUrl.isNullOrBlank() -> startUrl
+                    query.isNullOrBlank() -> s.url
+                    else -> SiteSearch.url(s.url, s.searchUrl, query)
+                },
+            )
         }
         webView.url?.let { currentUrl = it }
         canGoBack = webView.canGoBack()

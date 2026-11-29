@@ -65,6 +65,7 @@ import com.cp1975.acordes.data.AppDatabase
 import com.cp1975.acordes.data.Site
 import com.cp1975.acordes.data.Song
 import com.cp1975.acordes.importer.ImportedSong
+import com.cp1975.acordes.importer.Fetch
 import com.cp1975.acordes.importer.Importer
 import com.cp1975.acordes.importer.PageFetcher
 import com.cp1975.acordes.importer.SearchParsers
@@ -85,7 +86,6 @@ private fun isUltimateGuitar(site: Site) = hostOf(site.url)?.contains("ultimate-
 private suspend fun searchSite(context: Context, site: Site, query: String): List<SearchResult>? {
     if (isUltimateGuitar(site)) return searchUltimateGuitar(context, query)
     val host = hostOf(site.url)
-    var reached = false
 
     // 1) Página do artista no próprio site (ex.: cifraclub.com.br/rui-veloso/), filtrada pelo resto do termo.
     val root = site.url.trim().trimEnd('/')
@@ -93,10 +93,10 @@ private suspend fun searchSite(context: Context, site: Site, query: String): Lis
     var artistSongs: List<SearchResult> = emptyList()
     for (slug in SearchParsers.artistCandidates(query).take(4)) {
         val pageUrl = "$root/$slug"
-        val html = PageFetcher.fetch(context, pageUrl, settleMs = 700, timeoutMs = 15_000) ?: continue
-        reached = true
-        val songs = withContext(Dispatchers.Default) { SearchParsers.parseArtistPage(html, pageUrl, slug, site.name) }
-        if (songs.size < 3) continue
+        // Só pedido simples aqui (rápido); uma página que não existe responde logo 404.
+        val songs = Fetch.parse(context, pageUrl, useBrowser = false) { html ->
+            SearchParsers.parseArtistPage(html, pageUrl, slug, site.name).takeIf { it.size >= 3 }
+        } ?: continue
         val slugWords = slug.split('-')
         val rest = queryWords.filterNot { it in slugWords }
         val matched = SearchParsers.filterByWords(songs, rest)
@@ -104,64 +104,51 @@ private suspend fun searchSite(context: Context, site: Site, query: String): Lis
         if (artistSongs.isEmpty()) artistSongs = songs
     }
 
-    // 2) Motores de pesquisa, só dentro do site: Google primeiro, depois DuckDuckGo e Bing.
+    // 2) Motores de pesquisa, só dentro do site: Google, DuckDuckGo, Bing.
     PageFetcher.acceptGoogleConsent()
-    PageFetcher.fetch(context, SearchParsers.googleUrl(query, host), settleMs = 1200)?.let { html ->
-        reached = true
-        val r = withContext(Dispatchers.Default) { SearchParsers.parseGoogle(html, host, site.name) }
-        if (r.isNotEmpty()) return r
-    }
-    PageFetcher.fetch(context, SearchParsers.duckDuckGoUrl(query, host))?.let { html ->
-        reached = true
-        val r = withContext(Dispatchers.Default) { SearchParsers.parseDuckDuckGo(html, host, site.name) }
-        if (r.isNotEmpty()) return r
-    }
-    PageFetcher.fetch(context, SearchParsers.bingUrl(query, host), settleMs = 1200)?.let { html ->
-        reached = true
-        val r = withContext(Dispatchers.Default) { SearchParsers.parseBing(html, host, site.name) }
-        if (r.isNotEmpty()) return r
-    }
+    Fetch.parse(context, SearchParsers.googleUrl(query, host)) { html ->
+        SearchParsers.parseGoogle(html, host, site.name).ifEmpty { null }
+    }?.let { return it }
+    Fetch.parse(context, SearchParsers.duckDuckGoUrl(query, host)) { html ->
+        SearchParsers.parseDuckDuckGo(html, host, site.name).ifEmpty { null }
+    }?.let { return it }
+    Fetch.parse(context, SearchParsers.bingUrl(query, host)) { html ->
+        SearchParsers.parseBing(html, host, site.name).ifEmpty { null }
+    }?.let { return it }
 
     // 3) Pelo menos as músicas do artista, se o encontrámos.
-    if (artistSongs.isNotEmpty()) return artistSongs
-    return if (reached) emptyList() else null
+    return artistSongs
 }
 
 private suspend fun searchUltimateGuitar(context: Context, query: String): List<SearchResult>? {
     val url = SearchParsers.ultimateGuitarUrl(query)
-    var reached = false
-    // A página pode montar a lista com JavaScript ou mostrar uma verificação: tenta com esperas maiores.
-    for (wait in listOf(2500L, 6000L)) {
-        val html = PageFetcher.fetch(context, url, settleMs = wait, timeoutMs = 30_000) ?: continue
-        reached = true
-        val r = withContext(Dispatchers.Default) {
-            SearchParsers.parseUltimateGuitar(html).ifEmpty { SearchParsers.parseUltimateGuitarLinks(html) }
-        }
-        if (r.isNotEmpty()) return r
-    }
-    // Alternativa: Google (e depois DuckDuckGo) dentro do Ultimate Guitar.
+    Fetch.parse(context, url, browserSettleMs = 3000) { html ->
+        SearchParsers.parseUltimateGuitar(html).ifEmpty { SearchParsers.parseUltimateGuitarLinks(html) }.ifEmpty { null }
+    }?.let { return it }
     PageFetcher.acceptGoogleConsent()
-    PageFetcher.fetch(context, SearchParsers.googleUrl("$query chords", "ultimate-guitar.com"), settleMs = 1200)?.let { html ->
-        reached = true
-        val r = withContext(Dispatchers.Default) {
-            SearchParsers.parseGoogle(html, "ultimate-guitar.com", "Ultimate Guitar").filter { "/tab/" in it.url }
-        }
-        if (r.isNotEmpty()) return r
+    Fetch.parse(context, SearchParsers.googleUrl("$query chords", "ultimate-guitar.com")) { html ->
+        SearchParsers.parseGoogle(html, "ultimate-guitar.com", "Ultimate Guitar").filter { "/tab/" in it.url }.ifEmpty { null }
+    }?.let { return it }
+    return emptyList()
+}
+
+/** Versões já descarregadas (para abrir logo e não descarregar duas vezes). */
+private object VersionCache {
+    private val map = object : LinkedHashMap<String, ImportedSong>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImportedSong>?) = size > 40
     }
-    PageFetcher.fetch(context, SearchParsers.duckDuckGoUrl("$query chords", "ultimate-guitar.com"))?.let { html ->
-        reached = true
-        val r = withContext(Dispatchers.Default) {
-            SearchParsers.parseDuckDuckGo(html, "ultimate-guitar.com", "Ultimate Guitar").filter { "/tab/" in it.url }
-        }
-        if (r.isNotEmpty()) return r
+
+    @Synchronized fun get(url: String): ImportedSong? = map[url]
+
+    @Synchronized fun put(url: String, song: ImportedSong) {
+        map[url] = song
     }
-    return if (reached) emptyList() else null
 }
 
 private suspend fun loadVersion(context: Context, result: SearchResult, site: Site?): ImportedSong? {
-    val html = PageFetcher.fetch(context, result.url) ?: return null
-    return withContext(Dispatchers.Default) {
-        runCatching { Importer.import(html, result.url, site?.selector) }.getOrNull()
+    VersionCache.get(result.url)?.let { return it }
+    val song = Fetch.parse(context, result.url, browserSettleMs = 1500) { html ->
+        Importer.import(html, result.url, site?.selector)
     }?.let { s ->
         // A pesquisa sabe melhor o título/artista/tom do que a página (às vezes vem com ruído).
         s.copy(
@@ -169,7 +156,9 @@ private suspend fun loadVersion(context: Context, result: SearchResult, site: Si
             artist = result.artist.ifBlank { s.artist },
             key = s.key ?: result.key,
         )
-    }
+    } ?: return null
+    VersionCache.put(result.url, song)
+    return song
 }
 
 private suspend fun saveImported(db: AppDatabase, song: ImportedSong, setlistId: Long?, untitled: String): Long {
@@ -206,6 +195,7 @@ fun SearchScreen(
     onBack: () -> Unit,
     onOpenSong: (Long) -> Unit,
     onOpenInBrowser: (siteId: Long, query: String) -> Unit,
+    onOpenUrl: (siteId: Long, url: String) -> Unit,
 ) {
     val db = rememberDb()
     val context = LocalContext.current
@@ -225,7 +215,9 @@ fun SearchScreen(
     var results by remember { mutableStateOf<List<SearchResult>?>(null) }
     var failed by remember { mutableStateOf(false) }
     var opening by remember { mutableStateOf<String?>(null) }
+    var previewOf by remember { mutableStateOf<SearchResult?>(null) }
     var preview by remember { mutableStateOf<ImportedSong?>(null) }
+    var previewFailed by remember { mutableStateOf(false) }
 
     fun search() {
         val s = site ?: return
@@ -240,20 +232,21 @@ fun SearchScreen(
             results = r
             failed = r == null
             searching = false
+            // Vai buscando as primeiras versões em segundo plano, para abrirem logo.
+            r?.take(3)?.forEach { loadVersion(context, it, s) }
         }
     }
 
     fun open(r: SearchResult) {
-        if (opening != null) return
+        previewOf = r
+        preview = null
+        previewFailed = false
         opening = r.url
         scope.launch {
             val song = loadVersion(context, r, site)
+            if (previewOf?.url != r.url) return@launch
             opening = null
-            if (song == null) {
-                snackbar.showSnackbar(context.getString(R.string.import_failed), duration = SnackbarDuration.Long)
-            } else {
-                preview = song
-            }
+            if (song == null) previewFailed = true else preview = song
         }
     }
 
@@ -333,12 +326,20 @@ fun SearchScreen(
         }
     }
 
-    preview?.let { song ->
+    previewOf?.let { r ->
         PreviewDialog(
-            song = song,
+            result = r,
+            song = preview,
+            failed = previewFailed,
             setlistName = targetSetlist?.name,
-            onDismiss = { preview = null },
-            onSave = {
+            onDismiss = { previewOf = null; preview = null; opening = null },
+            onOpenSite = {
+                val siteNow = site
+                previewOf = null
+                if (siteNow != null) onOpenUrl(siteNow.id, r.url)
+            },
+            onSave = { song ->
+                previewOf = null
                 preview = null
                 scope.launch {
                     val id = saveImported(db, song, targetSetlist?.id, context.getString(R.string.untitled))
@@ -391,23 +392,119 @@ private fun ResultRow(r: SearchResult, loading: Boolean, onClick: () -> Unit) {
     HorizontalDivider()
 }
 
+/** Pré-visualização da versão, já formatada como vai ficar (acordes a cor, tom ajustável). */
 @Composable
-private fun PreviewDialog(song: ImportedSong, setlistName: String?, onDismiss: () -> Unit, onSave: () -> Unit) {
+private fun PreviewDialog(
+    result: SearchResult,
+    song: ImportedSong?,
+    failed: Boolean,
+    setlistName: String?,
+    onDismiss: () -> Unit,
+    onOpenSite: () -> Unit,
+    onSave: (ImportedSong) -> Unit,
+) {
+    var shift by remember(result.url) { mutableStateOf(0) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize().padding(12.dp), shape = MaterialTheme.shapes.large) {
+        Surface(Modifier.fillMaxSize().padding(10.dp), shape = MaterialTheme.shapes.large) {
             Column(Modifier.fillMaxSize().padding(16.dp)) {
-                Text(song.title, style = MaterialTheme.typography.titleLarge)
-                val sub = listOfNotNull(song.artist.ifBlank { null }, song.key?.let { stringResource(R.string.key_label, it) })
-                if (sub.isNotEmpty()) {
-                    Text(sub.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(song?.title ?: result.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        val sub = listOfNotNull(
+                            (song?.artist ?: result.artist).ifBlank { null },
+                            result.type?.let { t -> if (result.version != null && result.version > 1) "$t v${result.version}" else t },
+                            result.source,
+                        )
+                        Text(sub.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (result.rating != null && result.rating > 0) {
+                            Text(SearchParsers.stars(result.rating) + (result.votes?.let { "  ($it)" } ?: ""), color = STAR_COLOR)
+                        }
+                    }
                 }
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState())) {
-                    Text(song.content, fontFamily = FontFamily.Monospace, fontSize = 13.sp, softWrap = false)
+                if (song != null) {
+                    val base = song.key ?: com.cp1975.acordes.music.Chords.detectKey(song.content)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { shift-- }) { Icon(androidx.compose.material.icons.Icons.Filled.Remove, contentDescription = stringResource(R.string.transpose_down)) }
+                        Text(stringResource(R.string.key_label, com.cp1975.acordes.music.Chords.transposeKey(base, shift) ?: "—") + if (shift != 0) " (${if (shift > 0) "+" else ""}$shift)" else "")
+                        IconButton(onClick = { shift++ }) { Icon(androidx.compose.material.icons.Icons.Filled.Add, contentDescription = stringResource(R.string.transpose_up)) }
+                    }
+                }
+                HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when {
+                        song != null -> {
+                            val chordColor = MaterialTheme.colorScheme.primary
+                            val base = song.key ?: com.cp1975.acordes.music.Chords.detectKey(song.content)
+                            val text = remember(song.content, shift) {
+                                com.cp1975.acordes.music.Chords.transposeText(
+                                    song.content,
+                                    shift,
+                                    com.cp1975.acordes.music.Chords.shouldUseFlats(base, shift),
+                                )
+                            }
+                            val annotated = remember(text, chordColor) {
+                                androidx.compose.ui.text.buildAnnotatedString {
+                                    text.lines().forEachIndexed { i, line ->
+                                        if (i > 0) append('\n')
+                                        if (com.cp1975.acordes.music.Chords.isChordLine(line)) {
+                                            pushStyle(androidx.compose.ui.text.SpanStyle(color = chordColor, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
+                                            append(line)
+                                            pop()
+                                        } else {
+                                            append(line)
+                                        }
+                                    }
+                                }
+                            }
+                            Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState())) {
+                                Text(annotated, fontFamily = FontFamily.Monospace, fontSize = 14.sp, lineHeight = 19.sp, softWrap = false)
+                            }
+                        }
+                        failed -> Column(
+                            Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                stringResource(R.string.version_failed),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Button(onClick = onOpenSite, modifier = Modifier.padding(top = 12.dp)) {
+                                Text(stringResource(R.string.open_on_site))
+                            }
+                        }
+                        else -> Column(
+                            Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            CircularProgressIndicator()
+                            Text(stringResource(R.string.loading_version), modifier = Modifier.padding(top = 12.dp))
+                        }
+                    }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
-                    Button(onClick = onSave, modifier = Modifier.padding(start = 8.dp)) {
+                    Button(
+                        onClick = {
+                            val s = song ?: return@Button
+                            val base = s.key ?: com.cp1975.acordes.music.Chords.detectKey(s.content)
+                            // Guarda já no tom escolhido na pré-visualização.
+                            onSave(
+                                if (shift == 0) s else s.copy(
+                                    content = com.cp1975.acordes.music.Chords.transposeText(
+                                        s.content,
+                                        shift,
+                                        com.cp1975.acordes.music.Chords.shouldUseFlats(base, shift),
+                                    ),
+                                    key = com.cp1975.acordes.music.Chords.transposeKey(base, shift),
+                                ),
+                            )
+                        },
+                        enabled = song != null,
+                        modifier = Modifier.padding(start = 8.dp),
+                    ) {
                         Text(
                             if (setlistName != null) stringResource(R.string.save_to_setlist, setlistName)
                             else stringResource(R.string.save_to_library),

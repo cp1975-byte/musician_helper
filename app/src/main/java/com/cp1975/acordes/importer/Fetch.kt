@@ -1,0 +1,87 @@
+package com.cp1975.acordes.importer
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.charset.Charset
+
+/**
+ * Descarregar páginas depressa: primeiro um pedido simples (só o HTML, sem anúncios nem scripts),
+ * e só se o site o recusar é que se usa o browser invisível.
+ */
+object Fetch {
+    private const val UA =
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
+
+    sealed class Http {
+        data class Ok(val body: String) : Http()
+        object NotFound : Http()
+        object Failed : Http()
+    }
+
+    private fun googleCookies(url: String): String? =
+        if ("google." in url) "CONSENT=YES+cb.20210328-17-p0.pt+FX+000; SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg" else null
+
+    suspend fun http(url: String, timeoutMs: Int = 9000): Http = withContext(Dispatchers.IO) {
+        runCatching {
+            var current = url
+            repeat(5) {
+                val c = (URL(current).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = timeoutMs
+                    readTimeout = timeoutMs
+                    instanceFollowRedirects = false
+                    setRequestProperty("User-Agent", UA)
+                    setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                    setRequestProperty("Accept-Language", "pt-PT,pt;q=0.9,en;q=0.8")
+                    googleCookies(current)?.let { setRequestProperty("Cookie", it) }
+                }
+                try {
+                    val code = c.responseCode
+                    if (code in 300..399) {
+                        val loc = c.getHeaderField("Location") ?: return@runCatching Http.Failed
+                        current = URL(URL(current), loc).toString()
+                        return@repeat
+                    }
+                    if (code == 404 || code == 410) return@runCatching Http.NotFound
+                    if (code != 200) return@runCatching Http.Failed
+                    val charset = c.contentType?.substringAfter("charset=", "")?.substringBefore(';')?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.let { runCatching { Charset.forName(it) }.getOrNull() } ?: Charsets.UTF_8
+                    val body = c.inputStream.use { String(it.readBytes(), charset) }
+                    // Páginas de verificação anti-robô contam como falha (tenta-se então o browser).
+                    if (body.contains("cf-chl", true) || body.contains("Just a moment...") || body.contains("challenge-platform")) {
+                        return@runCatching Http.Failed
+                    }
+                    return@runCatching Http.Ok(body)
+                } finally {
+                    c.disconnect()
+                }
+            }
+            Http.Failed
+        }.getOrDefault(Http.Failed)
+    }
+
+    /**
+     * Descarrega e interpreta. Se o pedido simples falhar, ou se a página vier sem o que se procura
+     * (por ser montada com JavaScript), tenta com o browser invisível.
+     * Devolve null se a página não existe (404) ou se nada funcionou.
+     */
+    suspend fun <T : Any> parse(
+        context: Context,
+        url: String,
+        browserSettleMs: Long = 1200,
+        useBrowser: Boolean = true,
+        parse: (String) -> T?,
+    ): T? {
+        when (val r = http(url)) {
+            is Http.Ok -> withContext(Dispatchers.Default) { runCatching { parse(r.body) }.getOrNull() }?.let { return it }
+            Http.NotFound -> return null
+            Http.Failed -> Unit
+        }
+        if (!useBrowser) return null
+        val html = PageFetcher.fetch(context, url, settleMs = browserSettleMs) ?: return null
+        return withContext(Dispatchers.Default) { runCatching { parse(html) }.getOrNull() }
+    }
+}

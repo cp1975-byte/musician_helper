@@ -197,6 +197,9 @@
     <string name="setlist_empty_drawer">Este setlist está vacío.</string>
     <string name="searching">Buscando… puede tardar unos segundos.</string>
     <string name="search_in_site">Buscar en %1$s</string>
+    <string name="loading_version">Cargando el cifrado…</string>
+    <string name="version_failed">No se pudo leer esta versión. Puedes abrirla en el sitio y pulsar Importar.</string>
+    <string name="open_on_site">Abrir en el sitio</string>
     <plurals name="songs_count">
         <item quantity="one">%d canción</item>
         <item quantity="many">%d canciones</item>

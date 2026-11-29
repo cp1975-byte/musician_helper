@@ -68,6 +68,10 @@ fun AppNav() {
                     val set = it.arguments?.getLong("setlist")?.takeIf { s -> s > 0 } ?: -1L
                     nav.navigate("browser/$siteId?setlist=$set&q=${Uri.encode(q)}")
                 },
+                onOpenUrl = { siteId, url ->
+                    val set = it.arguments?.getLong("setlist")?.takeIf { s -> s > 0 } ?: -1L
+                    nav.navigate("browser/$siteId?setlist=$set&url=${Uri.encode(url)}")
+                },
             )
         }
         composable("settings") {
@@ -92,11 +96,12 @@ fun AppNav() {
             SitesScreen(onOpen = { nav.navigate("browser/$it") }, onBack = { nav.popBackStack() })
         }
         composable(
-            "browser/{id}?setlist={setlist}&q={q}",
+            "browser/{id}?setlist={setlist}&q={q}&url={url}",
             arguments = listOf(
                 navArgument("id") { type = NavType.LongType },
                 navArgument("setlist") { type = NavType.LongType; defaultValue = -1L },
                 navArgument("q") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("url") { type = NavType.StringType; nullable = true; defaultValue = null },
             ),
         ) {
             BrowserScreen(
@@ -105,6 +110,7 @@ fun AppNav() {
                 onOpenSong = { songId -> openSong(songId) },
                 setlistId = it.arguments?.getLong("setlist")?.takeIf { s -> s > 0 },
                 query = it.arguments?.getString("q"),
+                startUrl = it.arguments?.getString("url"),
             )
         }
     }
