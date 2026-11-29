@@ -178,3 +178,20 @@ class ArtistSearchTest {
         assertEquals("Beirã", r[0].title)
     }
 }
+
+class GoogleSearchTest {
+    @Test
+    fun google() {
+        val sp = com.cp1975.acordes.importer.SearchParsers
+        val html = """<html><body><div id="search">
+            <a href="https://www.cifraclub.com.br/rui-veloso/beira/"><h3>Beirã - Rui Veloso - Cifra Club</h3></a>
+            <a href="/url?q=https://www.cifraclub.com.br/rui-veloso/porto-sentido/&sa=U"><h3>Porto Sentido - Rui Veloso - Cifra Club</h3></a>
+            <a href="https://pt.wikipedia.org/wiki/Rui_Veloso"><h3>Rui Veloso - Wikipédia</h3></a>
+            <a href="https://www.google.com/search?q=x"><h3>Mais resultados</h3></a>
+        </div></body></html>"""
+        val r = sp.parseGoogle(html, "cifraclub.com.br", "Cifra Club")
+        assertEquals(listOf("Beirã", "Porto Sentido"), r.map { it.title })
+        assertEquals("https://www.cifraclub.com.br/rui-veloso/porto-sentido/", r[1].url)
+        assertEquals("Rui Veloso", r[0].artist)
+    }
+}

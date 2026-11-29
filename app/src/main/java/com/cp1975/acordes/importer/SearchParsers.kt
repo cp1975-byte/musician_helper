@@ -202,6 +202,37 @@ object SearchParsers {
         return out.values.sortedBy { if (it.type == "Chords") 0 else 1 }
     }
 
+    // ---------- Google ----------
+
+    fun googleUrl(query: String, host: String?): String {
+        val q = if (host.isNullOrBlank()) query.trim() else "${query.trim()} site:$host"
+        return "https://www.google.com/search?num=20&hl=pt-PT&q=" + URLEncoder.encode(q, "UTF-8")
+    }
+
+    /** Resultados do Google: links que têm um título (h3); aceita também o formato "/url?q=...". */
+    fun parseGoogle(html: String, host: String?, source: String): List<SearchResult> {
+        val doc = Jsoup.parse(html, "https://www.google.com/")
+        val out = LinkedHashMap<String, SearchResult>()
+        for (h3 in doc.select("a h3, h3 a")) {
+            val a = if (h3.tagName() == "a") h3 else h3.closest("a") ?: continue
+            var url = a.absUrl("href")
+            if (url.contains("/url?")) {
+                val q = url.substringAfter("q=", "").substringBefore('&')
+                url = runCatching { URLDecoder.decode(q, "UTF-8") }.getOrNull() ?: continue
+            }
+            url = url.substringBefore('#')
+            val uri = runCatching { URI(url) }.getOrNull() ?: continue
+            val h = uri.host?.lowercase()?.removePrefix("www.")?.removePrefix("m.") ?: continue
+            if (h.endsWith("google.com")) continue
+            if (host != null && !h.endsWith(host.removePrefix("www."))) continue
+            val segments = uri.path.orEmpty().split('/').filter { it.isNotBlank() }
+            if (segments.size < 2) continue
+            val (title, artist) = splitTitle(h3.text(), segments)
+            if (url !in out) out[url] = SearchResult(title, artist, url, source)
+        }
+        return out.values.toList()
+    }
+
     // ---------- Bing (alternativa ao DuckDuckGo) ----------
 
     fun bingUrl(query: String, host: String?): String {

@@ -104,7 +104,13 @@ private suspend fun searchSite(context: Context, site: Site, query: String): Lis
         if (artistSongs.isEmpty()) artistSongs = songs
     }
 
-    // 2) Motores de pesquisa, só dentro do site.
+    // 2) Motores de pesquisa, só dentro do site: Google primeiro, depois DuckDuckGo e Bing.
+    PageFetcher.acceptGoogleConsent()
+    PageFetcher.fetch(context, SearchParsers.googleUrl(query, host), settleMs = 1200)?.let { html ->
+        reached = true
+        val r = withContext(Dispatchers.Default) { SearchParsers.parseGoogle(html, host, site.name) }
+        if (r.isNotEmpty()) return r
+    }
     PageFetcher.fetch(context, SearchParsers.duckDuckGoUrl(query, host))?.let { html ->
         reached = true
         val r = withContext(Dispatchers.Default) { SearchParsers.parseDuckDuckGo(html, host, site.name) }
@@ -133,7 +139,15 @@ private suspend fun searchUltimateGuitar(context: Context, query: String): List<
         }
         if (r.isNotEmpty()) return r
     }
-    // Alternativa: motor de pesquisa dentro do Ultimate Guitar.
+    // Alternativa: Google (e depois DuckDuckGo) dentro do Ultimate Guitar.
+    PageFetcher.acceptGoogleConsent()
+    PageFetcher.fetch(context, SearchParsers.googleUrl("$query chords", "ultimate-guitar.com"), settleMs = 1200)?.let { html ->
+        reached = true
+        val r = withContext(Dispatchers.Default) {
+            SearchParsers.parseGoogle(html, "ultimate-guitar.com", "Ultimate Guitar").filter { "/tab/" in it.url }
+        }
+        if (r.isNotEmpty()) return r
+    }
     PageFetcher.fetch(context, SearchParsers.duckDuckGoUrl("$query chords", "ultimate-guitar.com"))?.let { html ->
         reached = true
         val r = withContext(Dispatchers.Default) {
