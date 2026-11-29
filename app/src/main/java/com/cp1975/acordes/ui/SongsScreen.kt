@@ -12,6 +12,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,11 +48,21 @@ import com.cp1975.acordes.data.Song
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SongsScreen(onOpen: (Long) -> Unit, onNew: () -> Unit, onImport: () -> Unit) {
+fun SongsScreen(onOpen: (Long) -> Unit, onNew: () -> Unit, onImport: () -> Unit, onSettings: () -> Unit) {
     val db = rememberDb()
     val songs by remember { db.songs().observeAll() }.collectAsState(initial = null)
     var query by rememberSaveable { mutableStateOf("") }
     val filtered = remember(songs, query) { filterSongs(songs.orEmpty(), query) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val importFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            val n = importSongFiles(context, db, uris)
+            snackbar.showSnackbar(context.resources.getQuantityString(R.plurals.files_imported, n, n))
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -51,9 +70,14 @@ fun SongsScreen(onOpen: (Long) -> Unit, onNew: () -> Unit, onImport: () -> Unit)
                 title = { Text(stringResource(R.string.tab_songs)) },
                 actions = {
                     IconButton(onClick = onImport) { Icon(Icons.Filled.Download, contentDescription = stringResource(R.string.import_from_site)) }
+                    IconButton(onClick = { importFiles.launch(arrayOf("*/*")) }) {
+                        Icon(Icons.Filled.Description, contentDescription = stringResource(R.string.import_files))
+                    }
+                    IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings)) }
                 },
             )
         },
+        snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             FloatingActionButton(onClick = onNew) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.new_song)) }
         },

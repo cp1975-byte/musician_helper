@@ -160,6 +160,12 @@ object Chords {
         return if (minor) target in FLAT_MINOR else target in FLAT_MAJOR
     }
 
+    /** Índice (0 = C ... 11 = B) da tónica de um tom como "F#m". */
+    fun rootIndex(key: String?): Int? {
+        val c = parse(key?.trim() ?: return null) ?: return null
+        return noteIndex(c.root)
+    }
+
     fun transposeKey(key: String?, semitones: Int): String? {
         if (key.isNullOrBlank()) return null
         if (!isChord(key.trim())) return key

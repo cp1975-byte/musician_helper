@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Checkbox
@@ -66,11 +67,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cp1975.acordes.data.Band
 import com.cp1975.acordes.data.Setlist
+import com.cp1975.acordes.data.SetlistEntry
 import com.cp1975.acordes.data.SetlistWithCount
 import com.cp1975.acordes.data.Song
 import kotlinx.coroutines.launch
@@ -339,6 +342,8 @@ fun SetlistScreen(id: Long, onBack: () -> Unit, onPlay: (Int) -> Unit) {
     val entries by remember(id) { db.setlists().observeEntries(id) }.collectAsState(initial = null)
     val allSongs by remember { db.songs().observeAll() }.collectAsState(initial = emptyList())
     var adding by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val keyLabel = stringResource(R.string.key_label, "%s")
 
     fun move(from: Int, to: Int) {
         val ids = entries.orEmpty().map { it.entryId }.toMutableList()
@@ -354,6 +359,12 @@ fun SetlistScreen(id: Long, onBack: () -> Unit, onPlay: (Int) -> Unit) {
                 title = { Text(setlist?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
+                    IconButton(
+                        onClick = { shareSetlist(context, setlist?.name.orEmpty(), entries.orEmpty(), keyLabel) },
+                        enabled = !entries.isNullOrEmpty(),
+                    ) {
+                        Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.share_setlist))
+                    }
                     IconButton(onClick = { onPlay(0) }, enabled = !entries.isNullOrEmpty()) {
                         Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.play_setlist))
                     }
@@ -517,7 +528,36 @@ fun SetlistPlayScreen(setlistId: Long, startIndex: Int, onBack: () -> Unit, onEd
             }
         },
     ) { p ->
-        if (entry != null) SongViewer(entry.song, Modifier.padding(p))
+        if (entry != null) {
+            SongViewer(
+                entry.song,
+                Modifier.padding(p),
+                onPrev = if (safeIndex > 0) ({ index = safeIndex - 1 }) else null,
+                onNext = if (safeIndex < entries.lastIndex) ({ index = safeIndex + 1 }) else null,
+            )
+        }
     }
 }
 
+
+/** Partilha a setlist como texto simples: "1. Título — Artista (Tom: G)". */
+fun shareSetlist(context: android.content.Context, name: String, entries: List<SetlistEntry>, keyLabel: String) {
+    val lines = entries.mapIndexed { i, e ->
+        val key = com.cp1975.acordes.music.Chords.transposeKey(
+            e.song.songKey ?: com.cp1975.acordes.music.Chords.detectKey(e.song.content),
+            e.song.transpose,
+        )
+        buildString {
+            append(i + 1).append(". ").append(e.song.title)
+            if (e.song.artist.isNotBlank()) append(" — ").append(e.song.artist)
+            if (key != null) append(" (").append(keyLabel.replace("%s", key)).append(")")
+        }
+    }
+    val text = (listOf(name, "") + lines).joinToString("\n")
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(android.content.Intent.EXTRA_SUBJECT, name)
+        putExtra(android.content.Intent.EXTRA_TEXT, text)
+    }
+    runCatching { context.startActivity(android.content.Intent.createChooser(send, name)) }
+}

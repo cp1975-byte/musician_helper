@@ -80,6 +80,44 @@
     <string name="updated">Actualizada: %1$s</string>
     <string name="reload">Recargar</string>
     <string name="import_action">Importar</string>
+    <string name="start_autoscroll">Iniciar desplazamiento</string>
+    <string name="stop_autoscroll">Detener desplazamiento</string>
+    <string name="scroll_slower">Más lento</string>
+    <string name="scroll_faster">Más rápido</string>
+    <string name="metronome">Metrónomo</string>
+    <string name="play_pitch">Tocar la nota del tono</string>
+    <string name="stage_mode">Modo escenario</string>
+    <string name="stage_mode_help">Fondo negro con mucho contraste, para escenarios oscuros.</string>
+    <string name="song_settings">Ajustes de la canción</string>
+    <string name="capo">Cejilla</string>
+    <string name="capo_label">Cejilla %1$d (formas en %2$s)</string>
+    <string name="tempo_bpm">Tempo (BPM)</string>
+    <string name="tap_tempo">Tap tempo</string>
+    <string name="time_signature">Compás</string>
+    <string name="scroll_duration">Duración del desplazamiento (m:ss)</string>
+    <string name="notes">Notas</string>
+    <string name="notes_help">Aparecen arriba en la canción (ej.: «Empezar suave, solo guitarra»).</string>
+    <string name="share_chordpro">Compartir en ChordPro</string>
+    <string name="share_setlist">Compartir setlist</string>
+    <string name="settings">Ajustes</string>
+    <string name="library_section">Biblioteca</string>
+    <string name="import_files">Importar archivos</string>
+    <string name="import_files_help">Archivos ChordPro (.cho, .chopro, .pro), OnSong (.onsong) o de texto. Puedes elegir varios.</string>
+    <string name="backup_export">Exportar copia de seguridad</string>
+    <string name="backup_export_help">Guarda todas las canciones, bandas, setlists y sitios en un archivo.</string>
+    <string name="backup_restore">Restaurar copia de seguridad</string>
+    <string name="backup_restore_help">Añade la copia a la biblioteca, sin borrar nada.</string>
+    <string name="backup_saved">Copia de seguridad guardada</string>
+    <string name="backup_restored">Restaurado: %1$d canciones, %2$d setlists</string>
+    <string name="backup_failed">No se pudo leer o escribir este archivo.</string>
+    <string name="performance_section">Actuación</string>
+    <string name="tap_zones">Zonas de toque</string>
+    <string name="tap_zones_help">Toca arriba o abajo en la canción para subir o bajar una página.</string>
+    <string name="pedals">Pedales Bluetooth</string>
+    <string name="pedals_help">Av Pág, Espacio, Intro o las flechas pasan de página. Al final de una canción del setlist pasan a la siguiente.</string>
+    <string name="language_section">Idioma</string>
+    <string name="language_help">La app sigue el idioma del teléfono. En Android 13+ puedes elegirlo en Ajustes → Sistema → Idiomas → Idiomas de las apps.</string>
+    <string name="version">versión %1$s</string>
     <plurals name="songs_count">
         <item quantity="one">%d canción</item>
         <item quantity="many">%d canciones</item>
@@ -89,5 +127,10 @@
         <item quantity="one">%d setlist</item>
         <item quantity="many">%d setlists</item>
         <item quantity="other">%d setlists</item>
+    </plurals>
+    <plurals name="files_imported">
+        <item quantity="one">%d canción importada</item>
+        <item quantity="many">%d canciones importadas</item>
+        <item quantity="other">%d canciones importadas</item>
     </plurals>
 </resources>

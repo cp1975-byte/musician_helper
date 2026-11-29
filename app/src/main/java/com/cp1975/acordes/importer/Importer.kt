@@ -1,6 +1,7 @@
 package com.cp1975.acordes.importer
 
 import com.cp1975.acordes.music.Chords
+import com.cp1975.acordes.music.SongFormat
 import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
@@ -162,7 +163,8 @@ object Importer {
     private val BLOCK_TAGS = setOf("p", "div", "li", "h1", "h2", "h3", "h4", "tr", "section", "article")
 
     fun clean(text: String): String {
-        val lines = text.replace('\u00A0', ' ').replace("\t", "    ").lines().map { it.trimEnd() }
+        val unified = SongFormat.inlineTextToChordsOver(text.replace('\u00A0', ' ').replace("\t", "    "))
+        val lines = unified.lines().map { it.trimEnd() }
         val out = mutableListOf<String>()
         for (l in lines) {
             if (l.isEmpty() && (out.isEmpty() || out.last().isEmpty())) continue
@@ -172,7 +174,8 @@ object Importer {
         return out.joinToString("\n")
     }
 
-    private fun chordLineCount(text: String) = text.lines().count { Chords.isChordLine(it) }
+    private fun chordLineCount(text: String) =
+        text.lines().count { Chords.isChordLine(it) || SongFormat.hasInlineChords(it) }
 
     private fun hasChords(text: String) = chordLineCount(text) > 0
 

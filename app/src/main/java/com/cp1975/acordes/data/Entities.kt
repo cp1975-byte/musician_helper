@@ -1,5 +1,6 @@
 package com.cp1975.acordes.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -15,6 +16,15 @@ data class Song(
     val content: String = "",
     val transpose: Int = 0,
     val sourceUrl: String? = null,
+    /** Capo na casa N: os acordes mostram-se como formas a tocar com o capo. */
+    @ColumnInfo(defaultValue = "0") val capo: Int = 0,
+    /** Batidas por minuto, para o metrónomo. */
+    val tempo: Int? = null,
+    /** Compasso, ex.: "4/4", "6/8". */
+    val timeSig: String? = null,
+    val notes: String? = null,
+    /** Duração do autoscroll do início ao fim, em segundos. */
+    val scrollSeconds: Int? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
 )

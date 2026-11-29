@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -70,99 +71,8 @@ import androidx.compose.ui.unit.sp
 import com.cp1975.acordes.data.SetlistWithCount
 import com.cp1975.acordes.data.Song
 import com.cp1975.acordes.music.Chords
+import com.cp1975.acordes.music.SongFormat
 import kotlinx.coroutines.launch
-
-/** Mostra a cifra com transposição e tamanho de letra. Usado na música e no modo setlist. */
-@Composable
-fun SongViewer(song: Song, modifier: Modifier = Modifier) {
-    val db = rememberDb()
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("acordes", Context.MODE_PRIVATE) }
-    var fontSize by remember { mutableFloatStateOf(prefs.getFloat("fontSize", 16f)) }
-
-    // Ecrã sempre ligado enquanto uma cifra está aberta.
-    val view = LocalView.current
-    DisposableEffect(view) {
-        view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false }
-    }
-
-    val transpose = song.transpose
-    val baseKey = song.songKey?.takeIf { it.isNotBlank() } ?: Chords.detectKey(song.content)
-    val flats = Chords.shouldUseFlats(baseKey, transpose)
-    val text = remember(song.content, transpose, flats) { Chords.transposeText(song.content, transpose, flats) }
-    val chordColor = MaterialTheme.colorScheme.primary
-    val annotated = remember(text, chordColor) {
-        buildAnnotatedString {
-            text.lines().forEachIndexed { i, line ->
-                if (i > 0) append('\n')
-                if (Chords.isChordLine(line)) {
-                    withStyle(SpanStyle(color = chordColor, fontWeight = FontWeight.Bold)) { append(line) }
-                } else {
-                    append(line)
-                }
-            }
-        }
-    }
-
-    fun setTranspose(value: Int) {
-        var t = ((value % 12) + 12) % 12
-        if (t > 6) t -= 12
-        scope.launch { db.songs().setTranspose(song.id, t) }
-    }
-
-    fun setFont(value: Float) {
-        fontSize = value.coerceIn(10f, 36f)
-        prefs.edit().putFloat("fontSize", fontSize).apply()
-    }
-
-    Column(modifier.fillMaxSize()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-            Text(song.title, style = MaterialTheme.typography.titleLarge)
-            if (song.artist.isNotBlank()) {
-                Text(song.artist, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { setTranspose(transpose - 1) }) {
-                Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.transpose_down))
-            }
-            val keyNow = Chords.transposeKey(baseKey, transpose) ?: "—"
-            val shift = if (transpose == 0) "" else " (${if (transpose > 0) "+" else ""}$transpose)"
-            Text(
-                stringResource(R.string.key_label, keyNow) + shift,
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.clickable { setTranspose(0) }.padding(8.dp),
-            )
-            IconButton(onClick = { setTranspose(transpose + 1) }) {
-                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.transpose_up))
-            }
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { setFont(fontSize - 2f) }) { Text("A−", fontSize = 14.sp) }
-            TextButton(onClick = { setFont(fontSize + 2f) }) { Text("A+", fontSize = 18.sp) }
-        }
-        HorizontalDivider()
-        key(song.id) {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .horizontalScroll(rememberScrollState())
-                    .padding(16.dp),
-            ) {
-                Text(
-                    annotated,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = fontSize.sp,
-                    lineHeight = (fontSize * 1.35f).sp,
-                    softWrap = false,
-                )
-            }
-        }
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -198,6 +108,14 @@ fun SongScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit) {
                                 },
                             )
                         }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.share_chordpro)) },
+                            leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
+                            onClick = {
+                                menu = false
+                                song?.let { shareSong(context, it) }
+                            },
+                        )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.delete_song)) },
                             leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
@@ -280,6 +198,7 @@ fun EditSongScreen(id: Long, onBack: () -> Unit, onSaved: (Long, Boolean) -> Uni
     var artist by rememberSaveable { mutableStateOf("") }
     var songKey by rememberSaveable { mutableStateOf("") }
     var content by rememberSaveable { mutableStateOf("") }
+    var notes by rememberSaveable { mutableStateOf("") }
     var loaded by rememberSaveable { mutableStateOf(id == 0L) }
     var original by remember { mutableStateOf<Song?>(null) }
 
@@ -292,6 +211,7 @@ fun EditSongScreen(id: Long, onBack: () -> Unit, onSaved: (Long, Boolean) -> Uni
                 artist = s.artist
                 songKey = s.songKey.orEmpty()
                 content = s.content
+                notes = s.notes.orEmpty()
                 loaded = true
             }
         }
@@ -303,7 +223,13 @@ fun EditSongScreen(id: Long, onBack: () -> Unit, onSaved: (Long, Boolean) -> Uni
             val o = original
             if (id == 0L || o == null) {
                 val newId = db.songs().insert(
-                    Song(title = title.trim(), artist = artist.trim(), songKey = key, content = content),
+                    Song(
+                        title = title.trim(),
+                        artist = artist.trim(),
+                        songKey = key,
+                        content = content,
+                        notes = notes.trim().ifBlank { null },
+                    ),
                 )
                 onSaved(newId, true)
             } else {
@@ -313,6 +239,7 @@ fun EditSongScreen(id: Long, onBack: () -> Unit, onSaved: (Long, Boolean) -> Uni
                         artist = artist.trim(),
                         songKey = key,
                         content = content,
+                        notes = notes.trim().ifBlank { null },
                         updatedAt = System.currentTimeMillis(),
                     ),
                 )
@@ -363,6 +290,14 @@ fun EditSongScreen(id: Long, onBack: () -> Unit, onSaved: (Long, Boolean) -> Uni
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
             OutlinedTextField(
+                value = notes,
+                onValueChange = { notes = it },
+                label = { Text(stringResource(R.string.notes)) },
+                supportingText = { Text(stringResource(R.string.notes_help)) },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+            OutlinedTextField(
                 value = content,
                 onValueChange = { content = it },
                 label = { Text(stringResource(R.string.chord_sheet)) },
@@ -373,4 +308,27 @@ fun EditSongScreen(id: Long, onBack: () -> Unit, onSaved: (Long, Boolean) -> Uni
             )
         }
     }
+}
+
+fun shareSong(context: Context, song: Song) {
+    val text = SongFormat.toChordPro(
+        title = song.title,
+        artist = song.artist,
+        key = Chords.transposeKey(song.songKey ?: Chords.detectKey(song.content), song.transpose),
+        capo = song.capo,
+        tempo = song.tempo,
+        time = song.timeSig,
+        // Com capo, os acordes partilhados são as formas a tocar (como aparecem no ecrã).
+        content = Chords.transposeText(
+            song.content,
+            song.transpose - song.capo,
+            Chords.shouldUseFlats(song.songKey ?: Chords.detectKey(song.content), song.transpose - song.capo),
+        ),
+    )
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, song.title)
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    runCatching { context.startActivity(Intent.createChooser(send, song.title)) }
 }

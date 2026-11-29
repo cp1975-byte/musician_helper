@@ -70,6 +70,7 @@ fun AppNav() {
                     onOpen = { nav.navigate("song/$it") },
                     onNew = { nav.navigate("edit/0") },
                     onImport = { goTab(SITES) },
+                    onSettings = { nav.navigate("settings") },
                 )
             }
             composable("song/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
@@ -93,6 +94,9 @@ fun AppNav() {
                         }
                     },
                 )
+            }
+            composable("settings") {
+                SettingsScreen(onBack = { nav.popBackStack() })
             }
             composable(SETLISTS) {
                 SetlistsScreen(onOpen = { nav.navigate("setlist/$it") })

@@ -1,6 +1,6 @@
-# Musician Helper (Acordes)
+# Musician Helper
 
-App Android para guardar cifras (acordes e letra), no estilo do SongbookPro, com importação a partir de sites de cifras.
+App Android para guardar e tocar cifras (acordes e letra), no estilo do SongbookPro e do OnSong, com importação a partir de sites de cifras.
 
 ## Funcionalidades
 
@@ -12,7 +12,17 @@ App Android para guardar cifras (acordes e letra), no estilo do SongbookPro, com
   - Noutros sites procura sozinho o bloco com mais acordes. Se não o encontrar, indicas um seletor CSS (ex.: `pre`, `.letra`) nas definições do site.
   - Se importares de novo a mesma página, a música é atualizada em vez de duplicada.
 - **Idiomas**: português (PT-PT), inglês, francês e espanhol. A app segue o idioma do telemóvel; no Android 13 ou mais recente também podes escolher o idioma só desta app em Definições → Sistema → Idiomas → Idiomas das apps.
-- O ecrã fica ligado enquanto uma cifra está aberta. O tamanho de letra ajusta-se com A− / A+.
+- **Em palco**:
+  - autoscroll com duração definida por música (mais lento / mais rápido durante a música);
+  - pedais e teclados Bluetooth (Page Down/Up, Espaço, Enter, setas) para mudar de página e, no fim da música, passar à seguinte da setlist;
+  - zonas de toque: em cima sobe uma página, em baixo desce;
+  - metrónomo com som e luz, BPM e compasso por música, e *tap tempo*;
+  - capo: mostra as formas a tocar com o capo, mantendo o tom real;
+  - nota de referência do tom, para o cantor;
+  - modo palco (fundo preto, acordes em âmbar), notas no topo de cada música;
+  - o ecrã fica sempre ligado e o tamanho de letra ajusta-se com A− / A+.
+- **Ficheiros**: importa ChordPro (.cho, .chopro, .pro), OnSong (.onsong) e texto; partilha músicas em ChordPro e setlists como texto.
+- **Cópia de segurança**: exporta e restaura a biblioteca inteira num ficheiro JSON (Definições).
 
 ## Instalar
 

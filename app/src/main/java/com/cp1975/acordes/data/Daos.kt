@@ -19,6 +19,9 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE id = :id")
     suspend fun get(id: Long): Song?
 
+    @Query("SELECT * FROM songs")
+    suspend fun getAll(): List<Song>
+
     @Query("SELECT * FROM songs WHERE sourceUrl = :url LIMIT 1")
     suspend fun findBySource(url: String): Song?
 
@@ -42,6 +45,15 @@ abstract class SetlistDao {
 
     @Insert
     abstract suspend fun insertBand(band: Band): Long
+
+    @Query("SELECT * FROM bands")
+    abstract suspend fun getBands(): List<Band>
+
+    @Query("SELECT * FROM setlists")
+    abstract suspend fun getSetlists(): List<Setlist>
+
+    @Query("SELECT * FROM setlist_songs ORDER BY setlistId, position")
+    abstract suspend fun getEntries(): List<SetlistSong>
 
     @Update
     abstract suspend fun updateBand(band: Band)
@@ -105,6 +117,9 @@ abstract class SetlistDao {
 interface SiteDao {
     @Query("SELECT * FROM sites ORDER BY name COLLATE NOCASE")
     fun observeAll(): Flow<List<Site>>
+
+    @Query("SELECT * FROM sites")
+    suspend fun getAll(): List<Site>
 
     @Query("SELECT * FROM sites WHERE id = :id")
     fun observe(id: Long): Flow<Site?>
