@@ -189,6 +189,12 @@
     <string name="left_handed_help">Muestra los diagramas de acordes en espejo.</string>
     <string name="scroll_delay">Retraso del desplazamiento</string>
     <string name="scroll_delay_help">Segundos de espera antes de que la canción empiece a desplazarse.</string>
+    <string name="open_menu">Abrir menú</string>
+    <string name="welcome_text">Abre el menú ☰ para elegir una canción o un setlist, o empieza buscando canciones en línea.</string>
+    <string name="open_library">Abrir biblioteca</string>
+    <string name="manage_setlists">Gestionar bandas y setlists</string>
+    <string name="setlists_empty_drawer">Aún no hay setlists. Usa «Gestionar bandas y setlists» abajo para crear uno.</string>
+    <string name="setlist_empty_drawer">Este setlist está vacío.</string>
     <plurals name="songs_count">
         <item quantity="one">%d canción</item>
         <item quantity="many">%d canciones</item>

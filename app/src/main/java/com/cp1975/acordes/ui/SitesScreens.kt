@@ -74,7 +74,7 @@ import org.json.JSONTokener
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SitesScreen(onOpen: (Long) -> Unit) {
+fun SitesScreen(onOpen: (Long) -> Unit, onBack: (() -> Unit)? = null) {
     val db = rememberDb()
     val scope = rememberCoroutineScope()
     val sites by remember { db.sites().observeAll() }.collectAsState(initial = emptyList())
@@ -82,7 +82,12 @@ fun SitesScreen(onOpen: (Long) -> Unit) {
     var adding by remember { mutableStateOf(false) }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.tab_sites)) }) },
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.tab_sites)) },
+                navigationIcon = { onBack?.let { BackButton(it) } },
+            )
+        },
         floatingActionButton = {
             FloatingActionButton(onClick = { adding = true }) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_site)) }
         },

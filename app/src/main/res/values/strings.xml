@@ -190,6 +190,12 @@
     <string name="left_handed_help">Shows the chord diagrams mirrored.</string>
     <string name="scroll_delay">Autoscroll delay</string>
     <string name="scroll_delay_help">Seconds to wait before the song starts scrolling.</string>
+    <string name="open_menu">Open menu</string>
+    <string name="welcome_text">Open the ☰ menu to pick a song or a setlist, or start by finding songs online.</string>
+    <string name="open_library">Open library</string>
+    <string name="manage_setlists">Manage bands and setlists</string>
+    <string name="setlists_empty_drawer">No setlists yet. Use \"Manage bands and setlists\" below to create one.</string>
+    <string name="setlist_empty_drawer">This setlist is empty.</string>
     <plurals name="songs_count">
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>

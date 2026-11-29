@@ -76,78 +76,61 @@ import com.cp1975.acordes.music.Chords
 import com.cp1975.acordes.music.SongFormat
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Botões da música na barra de comando: juntar a setlist e menu (editar, duplicar, original, apagar). */
 @Composable
-fun SongScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit) {
+fun SongMenuActions(song: Song, onEdit: (Long) -> Unit, onDeleted: () -> Unit) {
     val db = rememberDb()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val song by remember(id) { db.songs().observe(id) }.collectAsState(initial = null)
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var addToSetlist by remember { mutableStateOf(false) }
 
-    var chrome by rememberSaveable { mutableStateOf(true) }
-    Scaffold { p ->
-        val s = song
-        if (s != null) {
-            SongViewer(
-                s,
-                Modifier.padding(p),
-                onBack = onBack,
-                chromeVisible = chrome,
-                onChromeChange = { chrome = it },
-                onEdit = { onEdit(id) },
-                actions = {
-                    IconButton(onClick = { addToSetlist = true }) {
-                        Icon(Icons.Filled.LibraryAdd, contentDescription = stringResource(R.string.add_to_setlist))
-                    }
-                    Box {
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more)) }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.edit_song)) },
-                                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                                onClick = { menu = false; onEdit(id) },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.duplicate_song)) },
-                                leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
-                                onClick = {
-                                    menu = false
-                                    scope.launch {
-                                        val copyId = db.songs().insert(
-                                            s.copy(
-                                                id = 0,
-                                                title = context.getString(R.string.copy_of, s.title),
-                                                sourceUrl = null,
-                                                createdAt = System.currentTimeMillis(),
-                                                updatedAt = System.currentTimeMillis(),
-                                            ),
-                                        )
-                                        onEdit(copyId)
-                                    }
-                                },
-                            )
-                            val url = s.sourceUrl
-                            if (!url.isNullOrBlank()) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.open_original)) },
-                                    leadingIcon = { Icon(Icons.Filled.OpenInBrowser, contentDescription = null) },
-                                    onClick = {
-                                        menu = false
-                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                                    },
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.delete_song)) },
-                                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
-                                onClick = { menu = false; confirmDelete = true },
-                            )
-                        }
+    IconButton(onClick = { addToSetlist = true }) {
+        Icon(Icons.Filled.LibraryAdd, contentDescription = stringResource(R.string.add_to_setlist))
+    }
+    Box {
+        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more)) }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.edit_song)) },
+                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                onClick = { menu = false; onEdit(song.id) },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.duplicate_song)) },
+                leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
+                onClick = {
+                    menu = false
+                    scope.launch {
+                        val copyId = db.songs().insert(
+                            song.copy(
+                                id = 0,
+                                title = context.getString(R.string.copy_of, song.title),
+                                sourceUrl = null,
+                                createdAt = System.currentTimeMillis(),
+                                updatedAt = System.currentTimeMillis(),
+                            ),
+                        )
+                        onEdit(copyId)
                     }
                 },
+            )
+            val url = song.sourceUrl
+            if (!url.isNullOrBlank()) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.open_original)) },
+                    leadingIcon = { Icon(Icons.Filled.OpenInBrowser, contentDescription = null) },
+                    onClick = {
+                        menu = false
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                    },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.delete_song)) },
+                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                onClick = { menu = false; confirmDelete = true },
             )
         }
     }
@@ -159,16 +142,36 @@ fun SongScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit) {
             onDismiss = { confirmDelete = false },
             onConfirm = {
                 confirmDelete = false
-                val s = song
                 scope.launch {
-                    if (s != null) db.songs().delete(s)
-                    onBack()
+                    db.songs().delete(song)
+                    onDeleted()
                 }
             },
         )
     }
     if (addToSetlist) {
-        AddToSetlistDialog(songId = id, onDismiss = { addToSetlist = false })
+        AddToSetlistDialog(songId = song.id, onDismiss = { addToSetlist = false })
+    }
+}
+
+@Composable
+fun SongScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit) {
+    val db = rememberDb()
+    val song by remember(id) { db.songs().observe(id) }.collectAsState(initial = null)
+    var chrome by rememberSaveable { mutableStateOf(true) }
+    Scaffold { p ->
+        val s = song
+        if (s != null) {
+            SongViewer(
+                s,
+                Modifier.padding(p),
+                onBack = onBack,
+                chromeVisible = chrome,
+                onChromeChange = { chrome = it },
+                onEdit = { onEdit(id) },
+                actions = { SongMenuActions(s, onEdit = onEdit, onDeleted = onBack) },
+            )
+        }
     }
 }
 

@@ -13,6 +13,7 @@ class MainActivity : ComponentActivity() {
         com.cp1975.acordes.ui.theme.ThemeState.mode.value =
             runCatching { com.cp1975.acordes.ui.theme.ThemeMode.valueOf(saved ?: "SYSTEM") }
                 .getOrDefault(com.cp1975.acordes.ui.theme.ThemeMode.SYSTEM)
+        com.cp1975.acordes.ui.PlayerState.load(this)
         setContent {
             AcordesTheme {
                 AppNav()

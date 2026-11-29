@@ -189,6 +189,12 @@
     <string name="left_handed_help">Affiche les diagrammes d\'accords en miroir.</string>
     <string name="scroll_delay">Délai du défilement</string>
     <string name="scroll_delay_help">Secondes d\'attente avant que le morceau commence à défiler.</string>
+    <string name="open_menu">Ouvrir le menu</string>
+    <string name="welcome_text">Ouvre le menu ☰ pour choisir un morceau ou une setlist, ou commence par chercher des morceaux en ligne.</string>
+    <string name="open_library">Ouvrir la bibliothèque</string>
+    <string name="manage_setlists">Gérer groupes et setlists</string>
+    <string name="setlists_empty_drawer">Pas encore de setlists. Utilise « Gérer groupes et setlists » en bas pour en créer une.</string>
+    <string name="setlist_empty_drawer">Cette setlist est vide.</string>
     <plurals name="songs_count">
         <item quantity="one">%d morceau</item>
         <item quantity="many">%d morceaux</item>

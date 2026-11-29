@@ -86,7 +86,7 @@ private data class SetlistEdit(val setlist: Setlist?, val bandId: Long?)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SetlistsScreen(onOpen: (Long) -> Unit) {
+fun SetlistsScreen(onOpen: (Long) -> Unit, onBack: (() -> Unit)? = null) {
     val db = rememberDb()
     val scope = rememberCoroutineScope()
     val bands by remember { db.setlists().observeBands() }.collectAsState(initial = emptyList())
@@ -101,7 +101,12 @@ fun SetlistsScreen(onOpen: (Long) -> Unit) {
     var deleteSetlist by remember { mutableStateOf<Setlist?>(null) }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.tab_setlists)) }) },
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.tab_setlists)) },
+                navigationIcon = { onBack?.let { BackButton(it) } },
+            )
+        },
         floatingActionButton = {
             Box {
                 FloatingActionButton(onClick = { fabMenu = true }) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.create)) }

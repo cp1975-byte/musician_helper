@@ -217,6 +217,8 @@ fun SongViewer(
     modifier: Modifier = Modifier,
     onBack: () -> Unit,
     chromeVisible: Boolean,
+    /** Ícone à esquerda da barra (por omissão "voltar"; no ecrã principal é o menu ☰). */
+    navigationIcon: (@Composable () -> Unit)? = null,
     onChromeChange: (Boolean) -> Unit,
     actions: @Composable RowScope.() -> Unit = {},
     onPrev: (() -> Unit)? = null,
@@ -490,6 +492,7 @@ fun SongViewer(
                                 }
                             },
                             onBack = onBack,
+                            navigationIcon = navigationIcon,
                             actions = actions,
                             onQuickActions = { showActions = true },
                         )
@@ -656,6 +659,7 @@ private fun CommandBar(
     info: String,
     onInfoClick: () -> Unit,
     onBack: () -> Unit,
+    navigationIcon: (@Composable () -> Unit)?,
     actions: @Composable RowScope.() -> Unit,
     onQuickActions: () -> Unit,
 ) {
@@ -663,7 +667,7 @@ private fun CommandBar(
         Modifier.fillMaxWidth().height(56.dp).padding(end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BackButton(onBack)
+        if (navigationIcon != null) navigationIcon() else BackButton(onBack)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle.isNotBlank()) {
