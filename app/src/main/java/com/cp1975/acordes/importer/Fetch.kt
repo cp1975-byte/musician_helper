@@ -18,14 +18,16 @@ object Fetch {
     sealed class Http {
         data class Ok(val body: String) : Http()
         object NotFound : Http()
-        object Failed : Http()
+        data class Failed(val reason: String) : Http()
     }
 
     private fun googleCookies(url: String): String? =
         if ("google." in url) "CONSENT=YES+cb.20210328-17-p0.pt+FX+000; SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg" else null
 
-    suspend fun http(url: String, timeoutMs: Int = 9000): Http = withContext(Dispatchers.IO) {
-        runCatching {
+    suspend fun http(url: String, timeoutMs: Int = 15000): Http = withContext(Dispatchers.IO) {
+        val started = System.currentTimeMillis()
+        fun secs() = "%.1fs".format((System.currentTimeMillis() - started) / 1000.0)
+        try {
             var current = url
             repeat(5) {
                 val c = (URL(current).openConnection() as HttpURLConnection).apply {
@@ -40,27 +42,29 @@ object Fetch {
                 try {
                     val code = c.responseCode
                     if (code in 300..399) {
-                        val loc = c.getHeaderField("Location") ?: return@runCatching Http.Failed
+                        val loc = c.getHeaderField("Location") ?: return@withContext Http.Failed("HTTP $code sem destino, ${secs()}")
                         current = URL(URL(current), loc).toString()
                         return@repeat
                     }
-                    if (code == 404 || code == 410) return@runCatching Http.NotFound
-                    if (code != 200) return@runCatching Http.Failed
+                    if (code == 404 || code == 410) return@withContext Http.NotFound
+                    if (code != 200) return@withContext Http.Failed("HTTP $code, ${secs()}")
                     val charset = c.contentType?.substringAfter("charset=", "")?.substringBefore(';')?.trim()
                         ?.takeIf { it.isNotEmpty() }
                         ?.let { runCatching { Charset.forName(it) }.getOrNull() } ?: Charsets.UTF_8
                     val body = c.inputStream.use { String(it.readBytes(), charset) }
                     // Páginas de verificação anti-robô contam como falha (tenta-se então o browser).
                     if (body.contains("cf-chl", true) || body.contains("Just a moment...") || body.contains("challenge-platform")) {
-                        return@runCatching Http.Failed
+                        return@withContext Http.Failed("verificação anti-robô, ${secs()}")
                     }
-                    return@runCatching Http.Ok(body)
+                    return@withContext Http.Ok(body)
                 } finally {
                     c.disconnect()
                 }
             }
-            Http.Failed
-        }.getOrDefault(Http.Failed)
+            Http.Failed("demasiados redirecionamentos, ${secs()}")
+        } catch (e: Exception) {
+            Http.Failed("${e.javaClass.simpleName}${e.message?.let { ": " + it.take(80) } ?: ""}, ${secs()}")
+        }
     }
 
     /** Resumo da página para os detalhes técnicos; nunca falha. */
@@ -97,12 +101,13 @@ object Fetch {
                 log?.add("Pedido direto: página não existe (404)")
                 return null
             }
-            Http.Failed -> log?.add("Pedido direto: recusado ou sem resposta")
+            is Http.Failed -> log?.add("Pedido direto: ${r.reason}")
         }
         if (!useBrowser) return null
-        val html = PageFetcher.fetch(context, url, settleMs = browserSettleMs)
+        val started = System.currentTimeMillis()
+        val html = PageFetcher.fetch(context, url, settleMs = browserSettleMs, timeoutMs = 40_000)
         if (html == null) {
-            log?.add("Browser: sem resposta (tempo esgotado)")
+            log?.add("Browser: sem resposta ao fim de ${(System.currentTimeMillis() - started) / 1000}s")
             return null
         }
         val v = withContext(Dispatchers.Default) { runCatching { parse(html) }.getOrNull() }
