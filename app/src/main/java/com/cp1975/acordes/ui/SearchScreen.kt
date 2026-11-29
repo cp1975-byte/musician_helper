@@ -17,6 +17,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -424,9 +426,9 @@ private fun PreviewDialog(
                 if (song != null) {
                     val base = song.key ?: com.cp1975.acordes.music.Chords.detectKey(song.content)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { shift-- }) { Icon(androidx.compose.material.icons.Icons.Filled.Remove, contentDescription = stringResource(R.string.transpose_down)) }
+                        IconButton(onClick = { shift-- }) { Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.transpose_down)) }
                         Text(stringResource(R.string.key_label, com.cp1975.acordes.music.Chords.transposeKey(base, shift) ?: "—") + if (shift != 0) " (${if (shift > 0) "+" else ""}$shift)" else "")
-                        IconButton(onClick = { shift++ }) { Icon(androidx.compose.material.icons.Icons.Filled.Add, contentDescription = stringResource(R.string.transpose_up)) }
+                        IconButton(onClick = { shift++ }) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.transpose_up)) }
                     }
                 }
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
