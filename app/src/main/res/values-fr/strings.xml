@@ -200,6 +200,7 @@
     <string name="loading_version">Chargement de la grille…</string>
     <string name="version_failed">Impossible de lire cette version. Tu peux l\'ouvrir sur le site et appuyer sur Importer.</string>
     <string name="open_on_site">Ouvrir sur le site</string>
+    <string name="technical_details">Détails techniques (envoie-moi une capture) :</string>
     <plurals name="songs_count">
         <item quantity="one">%d morceau</item>
         <item quantity="many">%d morceaux</item>

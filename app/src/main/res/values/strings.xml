@@ -201,6 +201,7 @@
     <string name="loading_version">Loading the chord sheet…</string>
     <string name="version_failed">This version could not be read. You can open it on the site and tap Import there.</string>
     <string name="open_on_site">Open on the site</string>
+    <string name="technical_details">Technical details (send me a screenshot):</string>
     <plurals name="songs_count">
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>

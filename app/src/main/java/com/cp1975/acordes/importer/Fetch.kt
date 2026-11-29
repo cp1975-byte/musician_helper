@@ -73,15 +73,29 @@ object Fetch {
         url: String,
         browserSettleMs: Long = 1200,
         useBrowser: Boolean = true,
+        log: MutableList<String>? = null,
         parse: (String) -> T?,
     ): T? {
         when (val r = http(url)) {
-            is Http.Ok -> withContext(Dispatchers.Default) { runCatching { parse(r.body) }.getOrNull() }?.let { return it }
-            Http.NotFound -> return null
-            Http.Failed -> Unit
+            is Http.Ok -> {
+                val v = withContext(Dispatchers.Default) { runCatching { parse(r.body) }.getOrNull() }
+                if (v != null) return v
+                log?.add("Pedido direto: OK, mas sem cifra — " + withContext(Dispatchers.Default) { Importer.diagnose(r.body, url) })
+            }
+            Http.NotFound -> {
+                log?.add("Pedido direto: página não existe (404)")
+                return null
+            }
+            Http.Failed -> log?.add("Pedido direto: recusado ou sem resposta")
         }
         if (!useBrowser) return null
-        val html = PageFetcher.fetch(context, url, settleMs = browserSettleMs) ?: return null
-        return withContext(Dispatchers.Default) { runCatching { parse(html) }.getOrNull() }
+        val html = PageFetcher.fetch(context, url, settleMs = browserSettleMs)
+        if (html == null) {
+            log?.add("Browser: sem resposta (tempo esgotado)")
+            return null
+        }
+        val v = withContext(Dispatchers.Default) { runCatching { parse(html) }.getOrNull() }
+        if (v == null) log?.add("Browser: OK, mas sem cifra — " + withContext(Dispatchers.Default) { Importer.diagnose(html, url) })
+        return v
     }
 }

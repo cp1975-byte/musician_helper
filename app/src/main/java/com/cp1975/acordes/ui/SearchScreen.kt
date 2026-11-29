@@ -85,8 +85,13 @@ private fun hostOf(url: String): String? =
 private fun isUltimateGuitar(site: Site) = hostOf(site.url)?.contains("ultimate-guitar") == true
 
 /** Pesquisa numa fonte e devolve as versões encontradas (null = não foi possível contactar a fonte). */
-private suspend fun searchSite(context: Context, site: Site, query: String): List<SearchResult>? {
-    if (isUltimateGuitar(site)) return searchUltimateGuitar(context, query)
+private suspend fun searchSite(
+    context: Context,
+    site: Site,
+    query: String,
+    log: MutableList<String>? = null,
+): List<SearchResult>? {
+    if (isUltimateGuitar(site)) return searchUltimateGuitar(context, query, log)
     val host = hostOf(site.url)
 
     // 1) Página do artista no próprio site (ex.: cifraclub.com.br/rui-veloso/), filtrada pelo resto do termo.
@@ -98,7 +103,9 @@ private suspend fun searchSite(context: Context, site: Site, query: String): Lis
         // Só pedido simples aqui (rápido); uma página que não existe responde logo 404.
         val songs = Fetch.parse(context, pageUrl, useBrowser = false) { html ->
             SearchParsers.parseArtistPage(html, pageUrl, slug, site.name).takeIf { it.size >= 3 }
-        } ?: continue
+        }
+        log?.add("Artista \"$slug\": ${songs?.size ?: 0} músicas")
+        if (songs == null) continue
         val slugWords = slug.split('-')
         val rest = queryWords.filterNot { it in slugWords }
         val matched = SearchParsers.filterByWords(songs, rest)
@@ -108,30 +115,54 @@ private suspend fun searchSite(context: Context, site: Site, query: String): Lis
 
     // 2) Motores de pesquisa, só dentro do site: Google, DuckDuckGo, Bing.
     PageFetcher.acceptGoogleConsent()
-    Fetch.parse(context, SearchParsers.googleUrl(query, host)) { html ->
+    Fetch.parse(context, SearchParsers.googleUrl(query, host), log = log) { html ->
         SearchParsers.parseGoogle(html, host, site.name).ifEmpty { null }
     }?.let { return it }
-    Fetch.parse(context, SearchParsers.duckDuckGoUrl(query, host)) { html ->
+    log?.add("Google: 0 resultados")
+    Fetch.parse(context, SearchParsers.duckDuckGoUrl(query, host), log = log) { html ->
         SearchParsers.parseDuckDuckGo(html, host, site.name).ifEmpty { null }
     }?.let { return it }
-    Fetch.parse(context, SearchParsers.bingUrl(query, host)) { html ->
+    log?.add("DuckDuckGo: 0 resultados")
+    Fetch.parse(context, SearchParsers.bingUrl(query, host), log = log) { html ->
         SearchParsers.parseBing(html, host, site.name).ifEmpty { null }
     }?.let { return it }
+    log?.add("Bing: 0 resultados")
 
     // 3) Pelo menos as músicas do artista, se o encontrámos.
     return artistSongs
 }
 
-private suspend fun searchUltimateGuitar(context: Context, query: String): List<SearchResult>? {
-    val url = SearchParsers.ultimateGuitarUrl(query)
-    Fetch.parse(context, url, browserSettleMs = 3000) { html ->
-        SearchParsers.parseUltimateGuitar(html).ifEmpty { SearchParsers.parseUltimateGuitarLinks(html) }.ifEmpty { null }
-    }?.let { return it }
+private suspend fun searchUltimateGuitar(context: Context, query: String, log: MutableList<String>?): List<SearchResult>? {
+    val words = SearchParsers.words(query)
+    // A pesquisa do Ultimate Guitar procura sobretudo no título: tenta também só as últimas palavras
+    // (o nome da música) e depois fica com os resultados que têm todas as palavras no título ou no artista.
+    val variants = LinkedHashSet<String>().apply {
+        add(query.trim())
+        add(words.joinToString(" "))
+        if (words.size > 1) add(words.last())
+        if (words.size > 2) add(words.takeLast(2).joinToString(" "))
+        if (words.size > 1) add(words.first())
+    }.filter { it.isNotBlank() }.take(4)
+    var any: List<SearchResult>? = null
+    for (v in variants) {
+        val r = Fetch.parse(context, SearchParsers.ultimateGuitarUrl(v), browserSettleMs = 3000, log = log) { html ->
+            SearchParsers.parseUltimateGuitar(html).ifEmpty { SearchParsers.parseUltimateGuitarLinks(html) }.ifEmpty { null }
+        }
+        log?.add("Ultimate Guitar \"$v\": ${r?.size ?: 0} resultados")
+        if (r == null) continue
+        val matching = r.filter { res ->
+            val t = SearchParsers.normalize(res.title + " " + res.artist)
+            words.all { t.contains(it) }
+        }
+        if (matching.isNotEmpty()) return matching
+        if (any == null) any = r
+    }
     PageFetcher.acceptGoogleConsent()
-    Fetch.parse(context, SearchParsers.googleUrl("$query chords", "ultimate-guitar.com")) { html ->
+    Fetch.parse(context, SearchParsers.googleUrl("$query chords", "ultimate-guitar.com"), log = log) { html ->
         SearchParsers.parseGoogle(html, "ultimate-guitar.com", "Ultimate Guitar").filter { "/tab/" in it.url }.ifEmpty { null }
     }?.let { return it }
-    return emptyList()
+    log?.add("Google: 0 resultados")
+    return any ?: emptyList()
 }
 
 /** Versões já descarregadas (para abrir logo e não descarregar duas vezes). */
@@ -147,9 +178,14 @@ private object VersionCache {
     }
 }
 
-private suspend fun loadVersion(context: Context, result: SearchResult, site: Site?): ImportedSong? {
+private suspend fun loadVersion(
+    context: Context,
+    result: SearchResult,
+    site: Site?,
+    log: MutableList<String>? = null,
+): ImportedSong? {
     VersionCache.get(result.url)?.let { return it }
-    val song = Fetch.parse(context, result.url, browserSettleMs = 1500) { html ->
+    val song = Fetch.parse(context, result.url, browserSettleMs = 1500, log = log) { html ->
         Importer.import(html, result.url, site?.selector)
     }?.let { s ->
         // A pesquisa sabe melhor o título/artista/tom do que a página (às vezes vem com ruído).
@@ -216,10 +252,12 @@ fun SearchScreen(
     var searching by remember { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<SearchResult>?>(null) }
     var failed by remember { mutableStateOf(false) }
+    var searchLog by remember { mutableStateOf("") }
     var opening by remember { mutableStateOf<String?>(null) }
     var previewOf by remember { mutableStateOf<SearchResult?>(null) }
     var preview by remember { mutableStateOf<ImportedSong?>(null) }
     var previewFailed by remember { mutableStateOf(false) }
+    var previewLog by remember { mutableStateOf("") }
 
     fun search() {
         val s = site ?: return
@@ -230,7 +268,9 @@ fun SearchScreen(
         failed = false
         results = null
         scope.launch {
-            val r = searchSite(context, s, query.trim())
+            val log = mutableListOf<String>()
+            val r = searchSite(context, s, query.trim(), log)
+            searchLog = log.joinToString("\n")
             results = r
             failed = r == null
             searching = false
@@ -245,9 +285,11 @@ fun SearchScreen(
         previewFailed = false
         opening = r.url
         scope.launch {
-            val song = loadVersion(context, r, site)
+            val log = mutableListOf<String>()
+            val song = loadVersion(context, r, site, log)
             if (previewOf?.url != r.url) return@launch
             opening = null
+            previewLog = (listOf(r.url) + log).joinToString("\n")
             if (song == null) previewFailed = true else preview = song
         }
     }
@@ -318,6 +360,7 @@ fun SearchScreen(
                 failed || list?.isEmpty() == true -> NoResults(
                     text = stringResource(if (failed) R.string.search_failed else R.string.search_no_results),
                     siteName = site?.name.orEmpty(),
+                    details = searchLog,
                     onOpenInBrowser = { site?.let { onOpenInBrowser(it.id, query.trim()) } },
                 )
                 list == null -> EmptyState(stringResource(R.string.search_intro))
@@ -333,6 +376,7 @@ fun SearchScreen(
             result = r,
             song = preview,
             failed = previewFailed,
+            details = previewLog,
             setlistName = targetSetlist?.name,
             onDismiss = { previewOf = null; preview = null; opening = null },
             onOpenSite = {
@@ -400,6 +444,7 @@ private fun PreviewDialog(
     result: SearchResult,
     song: ImportedSong?,
     failed: Boolean,
+    details: String,
     setlistName: String?,
     onDismiss: () -> Unit,
     onOpenSite: () -> Unit,
@@ -475,6 +520,16 @@ private fun PreviewDialog(
                             Button(onClick = onOpenSite, modifier = Modifier.padding(top = 12.dp)) {
                                 Text(stringResource(R.string.open_on_site))
                             }
+                            if (details.isNotBlank()) {
+                                androidx.compose.foundation.text.selection.SelectionContainer {
+                                    Text(
+                                        stringResource(R.string.technical_details) + "\n" + details,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 24.dp),
+                                    )
+                                }
+                            }
                         }
                         else -> Column(
                             Modifier.fillMaxSize(),
@@ -521,9 +576,9 @@ private fun PreviewDialog(
 }
 
 @Composable
-private fun NoResults(text: String, siteName: String, onOpenInBrowser: () -> Unit) {
+private fun NoResults(text: String, siteName: String, details: String, onOpenInBrowser: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().padding(32.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -535,6 +590,16 @@ private fun NoResults(text: String, siteName: String, onOpenInBrowser: () -> Uni
         )
         Button(onClick = onOpenInBrowser, modifier = Modifier.padding(top = 16.dp)) {
             Text(stringResource(R.string.search_in_site, siteName))
+        }
+        if (details.isNotBlank()) {
+            androidx.compose.foundation.text.selection.SelectionContainer {
+                Text(
+                    stringResource(R.string.technical_details) + "\n" + details,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 24.dp),
+                )
+            }
         }
     }
 }

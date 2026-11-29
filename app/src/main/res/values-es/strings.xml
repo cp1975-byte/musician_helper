@@ -200,6 +200,7 @@
     <string name="loading_version">Cargando el cifrado…</string>
     <string name="version_failed">No se pudo leer esta versión. Puedes abrirla en el sitio y pulsar Importar.</string>
     <string name="open_on_site">Abrir en el sitio</string>
+    <string name="technical_details">Detalles técnicos (envíame una captura):</string>
     <plurals name="songs_count">
         <item quantity="one">%d canción</item>
         <item quantity="many">%d canciones</item>

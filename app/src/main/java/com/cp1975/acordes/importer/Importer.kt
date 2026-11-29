@@ -47,9 +47,16 @@ object Importer {
     // ---------- sites conhecidos ----------
 
     private fun cifraClub(doc: Document, url: String): ImportedSong? {
-        val pre = doc.selectFirst("div.cifra_cnt pre") ?: bestBlock(doc) ?: return null
+        // Vários sítios possíveis para a cifra; fica o que tiver mais linhas de acordes.
+        val candidates = (
+            doc.select("div.cifra_cnt pre, .cifra-mono pre, .cifra pre, pre") +
+                doc.select("div.cifra_cnt, .cifra-mono, #cifra_cnt")
+            ).distinct()
+        val pre = candidates.maxByOrNull { chordLineCount(blockText(it)) }
+            ?.takeIf { chordLineCount(blockText(it)) > 0 }
+            ?: return generic(doc, url)
         val content = clean(blockText(pre))
-        if (!hasChords(content)) return null
+        if (!hasChords(content)) return generic(doc, url)
         val meta = metaTitle(doc)
         return ImportedSong(
             title = doc.selectFirst("h1.t1")?.text()?.takeIf { it.isNotBlank() } ?: meta.first,
@@ -108,10 +115,31 @@ object Importer {
     }
 
     private fun generic(doc: Document, url: String): ImportedSong? {
-        val block = bestBlock(doc) ?: return null
-        val content = clean(blockText(block))
-        if (!hasChords(content)) return null
+        val block = bestBlock(doc)
+        if (block != null) {
+            val content = clean(blockText(block))
+            if (hasChords(content)) return fromContent(doc, url, content)
+        }
+        // Último recurso: o texto da página inteira, do primeiro ao último acorde.
+        val body = doc.body() ?: return null
+        val lines = clean(blockText(body)).lines()
+        val chordIdx = lines.indices.filter { Chords.isChordLine(lines[it]) }
+        if (chordIdx.size < 4) return null
+        val content = clean(lines.subList(chordIdx.first(), (chordIdx.last() + 2).coerceAtMost(lines.size)).joinToString("\n"))
         return fromContent(doc, url, content)
+    }
+
+    /** Resumo do que veio na página, para perceber porque é que a cifra não foi encontrada. */
+    fun diagnose(html: String, url: String): String {
+        val doc = Jsoup.parse(html, url)
+        val pres = doc.select("pre")
+        val best = pres.maxOfOrNull { chordLineCount(blockText(it)) } ?: 0
+        val bodyChords = doc.body()?.let { chordLineCount(blockText(it)) } ?: 0
+        val title = doc.title().take(60)
+        return "${html.length / 1024} KB · pre: ${pres.size} (acordes: $best) · página: $bodyChords linhas de acordes" +
+            (if (doc.selectFirst("div.cifra_cnt") != null) " · cifra_cnt" else "") +
+            (if (doc.selectFirst("div.js-store") != null) " · js-store" else "") +
+            " · \"$title\""
     }
 
     private fun fromContent(doc: Document, url: String, content: String): ImportedSong {
@@ -175,7 +203,7 @@ object Importer {
     }
 
     private fun chordLineCount(text: String) =
-        text.lines().count { Chords.isChordLine(it) || SongFormat.hasInlineChords(it) }
+        text.replace('\u00A0', ' ').lines().count { Chords.isChordLine(it) || SongFormat.hasInlineChords(it) }
 
     private fun hasChords(text: String) = chordLineCount(text) > 0
 

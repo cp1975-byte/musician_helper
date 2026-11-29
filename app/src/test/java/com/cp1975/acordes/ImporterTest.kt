@@ -195,3 +195,26 @@ class GoogleSearchTest {
         assertEquals("Rui Veloso", r[0].artist)
     }
 }
+
+class NbspTest {
+    @Test
+    fun chordsWithInvisibleSpaces() {
+        assertTrue(com.cp1975.acordes.music.Chords.isChordLine("C#m   Asus2   E"))
+        val html = "<html><head><title>Beirã - Rui Veloso - Cifra Club</title></head><body>" +
+            "<div class=\"cifra_cnt\"><pre><b>C#m</b>&nbsp;&nbsp;&nbsp;<b>Asus2</b>&nbsp;&nbsp;&nbsp;<b>E</b>\n" +
+            "Quero ir à tua terra, beirã\n<b>F#m11</b>&nbsp;&nbsp;<b>C#m</b>\nO melro da cotovia</pre></div></body></html>"
+        val s = com.cp1975.acordes.importer.Importer.import(html, "https://www.cifraclub.com.br/rui-veloso/beira/")
+        assertNotNull(s)
+        assertEquals("C#m   Asus2   E\nQuero ir à tua terra, beirã\nF#m11  C#m\nO melro da cotovia", s!!.content)
+    }
+
+    @Test
+    fun pageTextFallback() {
+        val html = "<html><body><div><p>Menu</p><div class=\"x\">" +
+            "<div>G      D</div><div>linha um</div><div>Em     C</div><div>linha dois</div>" +
+            "<div>G      D</div><div>linha tres</div><div>Am     D</div><div>fim</div></div><p>Rodapé</p></div></body></html>"
+        val s = com.cp1975.acordes.importer.Importer.import(html, "https://exemplo.pt/a/b")
+        assertNotNull(s)
+        assertTrue(s!!.content.startsWith("G      D\nlinha um"))
+    }
+}
