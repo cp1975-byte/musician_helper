@@ -20,7 +20,11 @@ App Android para guardar e tocar cifras (acordes e letra), no estilo do Songbook
   - capo: mostra as formas a tocar com o capo, mantendo o tom real;
   - nota de referência do tom, para o cantor;
   - modo palco (fundo preto, acordes em âmbar), notas no topo de cada música;
+  - diagramas de acordes para guitarra, gerados para qualquer acorde (C7M, Am7(9), D/F#...);
+  - faixa de acompanhamento por música: o botão de tocar inicia a faixa e o autoscroll juntos;
+  - afinador cromático pelo microfone;
   - o ecrã fica sempre ligado e o tamanho de letra ajusta-se com A− / A+.
+- **MIDI**: cada música pode enviar Program Change + Bank Select ao abrir, para mudar o patch de uma pedaleira ou teclado ligado por USB (ex.: BOSS GT-1000 com cabo OTG).
 - **Ficheiros**: importa ChordPro (.cho, .chopro, .pro), OnSong (.onsong) e texto; partilha músicas em ChordPro e setlists como texto.
 - **Cópia de segurança**: exporta e restaura a biblioteca inteira num ficheiro JSON (Definições).
 

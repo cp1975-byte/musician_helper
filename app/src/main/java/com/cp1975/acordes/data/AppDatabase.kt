@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [Song::class, Band::class, Setlist::class, SetlistSong::class, Site::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -34,6 +34,15 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE songs ADD COLUMN midiProgram INTEGER")
+                db.execSQL("ALTER TABLE songs ADD COLUMN midiBankMsb INTEGER")
+                db.execSQL("ALTER TABLE songs ADD COLUMN midiBankLsb INTEGER")
+                db.execSQL("ALTER TABLE songs ADD COLUMN audioUri TEXT")
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "acordes.db")
                 .addCallback(object : Callback() {
@@ -43,7 +52,7 @@ abstract class AppDatabase : RoomDatabase() {
                         }
                     }
                 })
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

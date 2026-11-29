@@ -25,6 +25,12 @@ data class Song(
     val notes: String? = null,
     /** Duração do autoscroll do início ao fim, em segundos. */
     val scrollSeconds: Int? = null,
+    /** MIDI enviado ao abrir a música: Program Change (1–128) e Bank Select MSB/LSB (0–127). */
+    val midiProgram: Int? = null,
+    val midiBankMsb: Int? = null,
+    val midiBankLsb: Int? = null,
+    /** Faixa de acompanhamento (endereço content:// de um ficheiro de áudio no telemóvel). */
+    val audioUri: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
 )

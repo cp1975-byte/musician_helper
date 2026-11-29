@@ -1,6 +1,18 @@
 package com.cp1975.acordes.ui
 
 import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Stop
+import com.cp1975.acordes.music.MidiOut
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -100,6 +112,10 @@ const val DEFAULT_SCROLL_SECONDS = 180
 const val PREFS = "acordes"
 const val PREF_STAGE = "stage"
 const val PREF_ZONES = "zones"
+const val PREF_DIAGRAMS = "diagrams"
+const val PREF_MIDI = "midi"
+const val PREF_MIDI_DEVICE = "midiDevice"
+const val PREF_MIDI_CHANNEL = "midiChannel"
 
 fun beatsPerBar(timeSig: String?): Int =
     timeSig?.substringBefore('/')?.trim()?.toIntOrNull()?.coerceIn(1, 16) ?: 4
@@ -166,6 +182,8 @@ fun SongViewer(
     var stage by remember { mutableStateOf(prefs.getBoolean(PREF_STAGE, false)) }
     val zones = remember { prefs.getBoolean(PREF_ZONES, true) }
     var showSettings by remember { mutableStateOf(false) }
+    var showTuner by remember { mutableStateOf(false) }
+    var diagrams by remember { mutableStateOf(prefs.getBoolean(PREF_DIAGRAMS, false)) }
 
     // Ecrã sempre ligado enquanto uma cifra está aberta.
     val view = LocalView.current
@@ -190,11 +208,70 @@ fun SongViewer(
     val flats = Chords.shouldUseFlats(baseKey, shapeShift)
     val text = remember(song.content, shapeShift, flats) { Chords.transposeText(song.content, shapeShift, flats) }
 
+    // MIDI: muda o patch do aparelho (ex.: GT-1000) quando a música abre.
+    LaunchedEffect(song.id, song.midiProgram, song.midiBankMsb, song.midiBankLsb) {
+        val program = song.midiProgram ?: return@LaunchedEffect
+        if (!prefs.getBoolean(PREF_MIDI, false)) return@LaunchedEffect
+        val ok = MidiOut.sendPatch(
+            context,
+            prefs.getString(PREF_MIDI_DEVICE, null),
+            prefs.getInt(PREF_MIDI_CHANNEL, 1),
+            program,
+            song.midiBankMsb,
+            song.midiBankLsb,
+        )
+        if (!ok) Toast.makeText(context, context.getString(R.string.midi_failed), Toast.LENGTH_SHORT).show()
+    }
+
+    // Faixa de acompanhamento.
+    val player = remember(song.audioUri) { mutableStateOf<MediaPlayer?>(null) }
+    var trackPlaying by remember(song.audioUri) { mutableStateOf(false) }
+    var trackSeconds by remember(song.audioUri) { mutableStateOf<Int?>(null) }
+    DisposableEffect(song.audioUri) {
+        onDispose {
+            player.value?.let { runCatching { it.stop() }; it.release() }
+            player.value = null
+        }
+    }
+
     val vScroll = remember(song.id) { ScrollState(0) }
     val hScroll = remember(song.id) { ScrollState(0) }
     var autoscroll by remember(song.id) { mutableStateOf(false) }
     var viewportPx by remember { mutableIntStateOf(0) }
-    val scrollSeconds by rememberUpdatedState(song.scrollSeconds ?: DEFAULT_SCROLL_SECONDS)
+    val scrollSeconds by rememberUpdatedState(song.scrollSeconds ?: trackSeconds ?: DEFAULT_SCROLL_SECONDS)
+
+    fun toggleTrack() {
+        val uri = song.audioUri ?: return
+        val current = player.value
+        if (trackPlaying && current != null) {
+            current.pause()
+            trackPlaying = false
+            autoscroll = false
+            return
+        }
+        val mp = current ?: runCatching {
+            MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build(),
+                )
+                setDataSource(context, Uri.parse(uri))
+                prepare()
+            }
+        }.getOrNull()
+        if (mp == null) {
+            Toast.makeText(context, context.getString(R.string.track_failed), Toast.LENGTH_SHORT).show()
+            return
+        }
+        player.value = mp
+        trackSeconds = (mp.duration / 1000).takeIf { it > 10 }
+        mp.setOnCompletionListener { trackPlaying = false }
+        mp.start()
+        trackPlaying = true
+        autoscroll = true
+    }
 
     LaunchedEffect(autoscroll, song.id) {
         if (!autoscroll) return@LaunchedEffect
@@ -359,11 +436,35 @@ fun SongViewer(
                     ) {
                         Icon(Icons.Filled.Brightness4, contentDescription = stringResource(R.string.stage_mode))
                     }
+                    if (song.audioUri != null) {
+                        IconToggleButton(checked = trackPlaying, onCheckedChange = { toggleTrack() }) {
+                            Icon(
+                                if (trackPlaying) Icons.Filled.Stop else Icons.Filled.Audiotrack,
+                                contentDescription = stringResource(R.string.backing_track),
+                            )
+                        }
+                    }
+                    IconToggleButton(
+                        checked = diagrams,
+                        onCheckedChange = {
+                            diagrams = it
+                            prefs.edit().putBoolean(PREF_DIAGRAMS, it).apply()
+                        },
+                    ) {
+                        Icon(Icons.Filled.GridOn, contentDescription = stringResource(R.string.chord_diagrams))
+                    }
+                    IconButton(onClick = { showTuner = true }) {
+                        Icon(Icons.Filled.Mic, contentDescription = stringResource(R.string.tuner))
+                    }
                     TextButton(onClick = { setFont(fontSize - 2f) }) { Text("A−", fontSize = 14.sp) }
                     TextButton(onClick = { setFont(fontSize + 2f) }) { Text("A+", fontSize = 18.sp) }
                     IconButton(onClick = { showSettings = true }) {
                         Icon(Icons.Filled.Tune, contentDescription = stringResource(R.string.song_settings))
                     }
+                }
+                if (diagrams) {
+                    val chordList = remember(text) { Chords.chordsIn(text) }
+                    ChordStrip(chordList)
                 }
                 HorizontalDivider()
                 key(song.id) {
@@ -413,6 +514,8 @@ fun SongViewer(
         }
     }
 
+    if (showTuner) TunerDialog(onDismiss = { showTuner = false })
+
     if (showSettings) {
         SongSettingsDialog(
             song = song,
@@ -451,6 +554,19 @@ fun SongSettingsDialog(song: Song, onDismiss: () -> Unit, onSave: (Song) -> Unit
     var tempo by rememberSaveable { mutableStateOf(song.tempo?.toString().orEmpty()) }
     var timeSig by rememberSaveable { mutableStateOf(song.timeSig.orEmpty()) }
     var duration by rememberSaveable { mutableStateOf(song.scrollSeconds?.let { formatDuration(it) }.orEmpty()) }
+    var program by rememberSaveable { mutableStateOf(song.midiProgram?.toString().orEmpty()) }
+    var msb by rememberSaveable { mutableStateOf(song.midiBankMsb?.toString().orEmpty()) }
+    var lsb by rememberSaveable { mutableStateOf(song.midiBankLsb?.toString().orEmpty()) }
+    var audioUri by rememberSaveable { mutableStateOf(song.audioUri) }
+    val context = LocalContext.current
+    val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            audioUri = uri.toString()
+        }
+    }
     val taps = remember { mutableStateListOf<Long>() }
 
     AlertDialog(
@@ -514,6 +630,40 @@ fun SongSettingsDialog(song: Song, onDismiss: () -> Unit, onSave: (Song) -> Unit
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 )
+
+                Text(
+                    stringResource(R.string.backing_track),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+                val trackName = remember(audioUri) { audioUri?.let { displayName(context, Uri.parse(it)) ?: it } }
+                Text(
+                    trackName ?: stringResource(R.string.no_track),
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
+                )
+                Row {
+                    TextButton(onClick = { pickAudio.launch(arrayOf("audio/*")) }) { Text(stringResource(R.string.choose)) }
+                    if (audioUri != null) {
+                        TextButton(onClick = { audioUri = null }) { Text(stringResource(R.string.remove)) }
+                    }
+                }
+
+                Text(
+                    stringResource(R.string.midi_patch),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Row {
+                    NumberField(program, { program = it }, stringResource(R.string.midi_program), Modifier.weight(1f))
+                    NumberField(msb, { msb = it }, stringResource(R.string.midi_bank_msb), Modifier.weight(1f).padding(start = 6.dp))
+                    NumberField(lsb, { lsb = it }, stringResource(R.string.midi_bank_lsb), Modifier.weight(1f).padding(start = 6.dp))
+                }
+                Text(
+                    stringResource(R.string.midi_patch_help),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
         confirmButton = {
@@ -524,10 +674,26 @@ fun SongSettingsDialog(song: Song, onDismiss: () -> Unit, onSave: (Song) -> Unit
                         tempo = tempo.toIntOrNull()?.coerceIn(30, 300),
                         timeSig = timeSig.ifBlank { null },
                         scrollSeconds = parseDuration(duration),
+                        midiProgram = program.toIntOrNull()?.coerceIn(1, 128),
+                        midiBankMsb = msb.toIntOrNull()?.coerceIn(0, 127),
+                        midiBankLsb = lsb.toIntOrNull()?.coerceIn(0, 127),
+                        audioUri = audioUri,
                     ),
                 )
             }) { Text(stringResource(R.string.save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun NumberField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { v -> onChange(v.filter { it.isDigit() }.take(3)) },
+        label = { Text(label, maxLines = 1) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = modifier,
     )
 }

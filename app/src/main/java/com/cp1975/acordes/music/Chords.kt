@@ -132,6 +132,22 @@ object Chords {
         }
     }
 
+    /** Acordes diferentes usados no texto, pela ordem em que aparecem. */
+    fun chordsIn(text: String): List<String> {
+        val out = LinkedHashSet<String>()
+        for (line in text.lines()) {
+            if (isChordLine(line)) {
+                for (t in TOKEN.findAll(line)) {
+                    val (_, core, _) = splitWrapped(t.value)
+                    if (isChord(t.value)) out.add(t.value) else if (core.isNotEmpty() && isChord(core)) out.add(core)
+                }
+            } else {
+                for (m in BRACKET.findAll(line)) if (isChord(m.groupValues[1])) out.add(m.groupValues[1])
+            }
+        }
+        return out.toList()
+    }
+
     /** Primeiro acorde da música, reduzido a tom (ex.: "Am", "G"). */
     fun detectKey(text: String): String? {
         for (line in text.lines()) {

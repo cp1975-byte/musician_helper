@@ -6,6 +6,17 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import com.cp1975.acordes.music.MidiOut
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -49,7 +60,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private fun displayName(context: Context, uri: Uri): String? =
+fun displayName(context: Context, uri: Uri): String? =
     runCatching {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null
@@ -98,6 +109,11 @@ fun SettingsScreen(onBack: () -> Unit) {
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     var zones by remember { mutableStateOf(prefs.getBoolean(PREF_ZONES, true)) }
     var stage by remember { mutableStateOf(prefs.getBoolean(PREF_STAGE, false)) }
+    var midi by remember { mutableStateOf(prefs.getBoolean(PREF_MIDI, false)) }
+    var midiDevice by remember { mutableStateOf(prefs.getString(PREF_MIDI_DEVICE, null)) }
+    var midiChannel by remember { mutableStateOf(prefs.getInt(PREF_MIDI_CHANNEL, 1)) }
+    var pickDevice by remember { mutableStateOf(false) }
+    var showTuner by remember { mutableStateOf(false) }
 
     val importFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
@@ -194,6 +210,53 @@ fun SettingsScreen(onBack: () -> Unit) {
             )
             HorizontalDivider()
 
+            SectionTitle(stringResource(R.string.midi_section))
+            val midiAvailable = remember { MidiOut.available(context) }
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.midi_send)) },
+                supportingContent = {
+                    Text(stringResource(if (midiAvailable) R.string.midi_send_help else R.string.midi_unavailable))
+                },
+                trailingContent = {
+                    Switch(checked = midi, enabled = midiAvailable, onCheckedChange = {
+                        midi = it
+                        prefs.edit().putBoolean(PREF_MIDI, it).apply()
+                    })
+                },
+            )
+            if (midi) {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.midi_device)) },
+                    supportingContent = { Text(midiDevice ?: stringResource(R.string.midi_device_auto)) },
+                    modifier = Modifier.clickable { pickDevice = true },
+                )
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.midi_channel)) },
+                    trailingContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = {
+                                midiChannel = (midiChannel - 1).coerceAtLeast(1)
+                                prefs.edit().putInt(PREF_MIDI_CHANNEL, midiChannel).apply()
+                            }) { Icon(Icons.Filled.Remove, contentDescription = null) }
+                            Text(midiChannel.toString(), style = MaterialTheme.typography.titleMedium)
+                            IconButton(onClick = {
+                                midiChannel = (midiChannel + 1).coerceAtMost(16)
+                                prefs.edit().putInt(PREF_MIDI_CHANNEL, midiChannel).apply()
+                            }) { Icon(Icons.Filled.Add, contentDescription = null) }
+                        }
+                    },
+                )
+            }
+            HorizontalDivider()
+
+            SectionTitle(stringResource(R.string.tools_section))
+            ListItem(
+                leadingContent = { Icon(Icons.Filled.Mic, contentDescription = null) },
+                headlineContent = { Text(stringResource(R.string.tuner)) },
+                modifier = Modifier.clickable { showTuner = true },
+            )
+            HorizontalDivider()
+
             SectionTitle(stringResource(R.string.language_section))
             ListItem(supportingContent = { Text(stringResource(R.string.language_help)) }, headlineContent = {})
             HorizontalDivider()
@@ -209,6 +272,53 @@ fun SettingsScreen(onBack: () -> Unit) {
             )
         }
     }
+
+    if (pickDevice) {
+        MidiDeviceDialog(current = midiDevice, onDismiss = { pickDevice = false }) { name ->
+            midiDevice = name
+            prefs.edit().apply { if (name == null) remove(PREF_MIDI_DEVICE) else putString(PREF_MIDI_DEVICE, name) }.apply()
+            MidiOut.close()
+            pickDevice = false
+        }
+    }
+    if (showTuner) TunerDialog(onDismiss = { showTuner = false })
+}
+
+@Composable
+private fun MidiDeviceDialog(current: String?, onDismiss: () -> Unit, onPick: (String?) -> Unit) {
+    val context = LocalContext.current
+    var devices by remember { mutableStateOf(MidiOut.outputs(context).map { MidiOut.name(it) }) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.midi_device)) },
+        text = {
+            Column {
+                val options = listOf<String?>(null) + devices
+                options.forEach { name ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onPick(name) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = current == name, onClick = { onPick(name) })
+                        Text(name ?: stringResource(R.string.midi_device_auto))
+                    }
+                }
+                if (devices.isEmpty()) {
+                    Text(
+                        stringResource(R.string.midi_no_devices),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { devices = MidiOut.outputs(context).map { MidiOut.name(it) } }) {
+                Text(stringResource(R.string.refresh))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
+    )
 }
 
 @Composable

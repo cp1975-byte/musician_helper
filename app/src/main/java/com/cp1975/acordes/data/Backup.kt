@@ -28,6 +28,9 @@ object Backup {
                     putOpt("timeSig", s.timeSig)
                     putOpt("notes", s.notes)
                     putOpt("scrollSeconds", s.scrollSeconds)
+                    putOpt("midiProgram", s.midiProgram)
+                    putOpt("midiBankMsb", s.midiBankMsb)
+                    putOpt("midiBankLsb", s.midiBankLsb)
                     putOpt("sourceUrl", s.sourceUrl)
                     put("createdAt", s.createdAt)
                     put("updatedAt", s.updatedAt)
@@ -86,6 +89,9 @@ object Backup {
                             timeSig = o.optStringOrNull("timeSig"),
                             notes = o.optStringOrNull("notes"),
                             scrollSeconds = o.optIntOrNull("scrollSeconds"),
+                            midiProgram = o.optIntOrNull("midiProgram"),
+                            midiBankMsb = o.optIntOrNull("midiBankMsb"),
+                            midiBankLsb = o.optIntOrNull("midiBankLsb"),
                             sourceUrl = o.optStringOrNull("sourceUrl"),
                             createdAt = o.optLong("createdAt", System.currentTimeMillis()),
                             updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
