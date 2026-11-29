@@ -104,7 +104,25 @@ object PageFetcher {
                             }
                         }
                     }
+                    val pageHost = runCatching { android.net.Uri.parse(url).host }.getOrNull()?.lowercase()
+                        ?.removePrefix("www.")?.removePrefix("m.").orEmpty()
+                    // Domínio principal, ex.: "tabs.ultimate-guitar.com" -> "ultimate-guitar.com".
+                    val baseDomain = pageHost.split('.').let { p ->
+                        if (p.size >= 3 && p[p.size - 2].length <= 3) p.takeLast(3).joinToString(".") else p.takeLast(2).joinToString(".")
+                    }
                     wv.webViewClient = object : WebViewClient() {
+                        override fun shouldInterceptRequest(
+                            view: WebView?,
+                            request: android.webkit.WebResourceRequest?,
+                        ): android.webkit.WebResourceResponse? {
+                            val host = request?.url?.host?.lowercase() ?: return null
+                            if (request.isForMainFrame) return null
+                            // Só o próprio site (e as verificações anti-robô); anúncios e afins ficam de fora.
+                            if (baseDomain.isNotEmpty() && (host == baseDomain || host.endsWith(".$baseDomain"))) return null
+                            if ("cloudflare" in host || "challenges" in host || "hcaptcha" in host || "recaptcha" in host) return null
+                            return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                        }
+
                         override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
                             // Endereços "abrir na app" (intent://, market://...) são ignorados.
                             val scheme = request?.url?.scheme?.lowercase()

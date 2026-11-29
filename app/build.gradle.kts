@@ -13,8 +13,8 @@ android {
         applicationId = "com.cp1975.acordes"
         minSdk = 26
         targetSdk = 34
-        versionCode = 16
-        versionName = "0.8.6"
+        versionCode = 17
+        versionName = "0.8.7"
     }
 
     // Chave fixa: assim cada APK novo instala por cima do anterior sem apagar as músicas.
@@ -65,7 +65,8 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
 
-    implementation("org.jsoup:jsoup:1.18.3")
+    // 1.15.3: versão testada no Android (as 1.17+ falham com NoClassDefFoundError em alguns aparelhos)
+    implementation("org.jsoup:jsoup:1.15.3")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

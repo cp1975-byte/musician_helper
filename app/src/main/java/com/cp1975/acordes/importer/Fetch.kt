@@ -94,7 +94,9 @@ object Fetch {
     ): T? {
         when (val r = http(url)) {
             is Http.Ok -> {
-                val v = withContext(Dispatchers.Default) { runCatching { parse(r.body) }.getOrNull() }
+                val res = withContext(Dispatchers.Default) { runCatching { parse(r.body) } }
+                res.exceptionOrNull()?.let { log?.add("Erro ao ler: ${it.javaClass.simpleName}: ${it.message?.take(120)}") }
+                val v = res.getOrNull()
                 if (v != null) return v
                 log?.add("Pedido direto: OK, mas sem o esperado — " + details(r.body, url, diagnose))
             }
@@ -111,7 +113,9 @@ object Fetch {
             log?.add("Browser: sem resposta ao fim de ${(System.currentTimeMillis() - started) / 1000}s")
             return null
         }
-        val v = withContext(Dispatchers.Default) { runCatching { parse(html) }.getOrNull() }
+        val res = withContext(Dispatchers.Default) { runCatching { parse(html) } }
+        res.exceptionOrNull()?.let { log?.add("Erro ao ler: ${it.javaClass.simpleName}: ${it.message?.take(120)}") }
+        val v = res.getOrNull()
         if (v == null) log?.add("Browser: OK, mas sem o esperado — " + details(html, url, diagnose))
         return v
     }
