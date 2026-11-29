@@ -13,8 +13,8 @@ android {
         applicationId = "com.cp1975.acordes"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 6
+        versionName = "0.6.0"
     }
 
     // Chave fixa: assim cada APK novo instala por cima do anterior sem apagar as músicas.

@@ -53,20 +53,40 @@ import kotlin.math.abs
 
 /** Fila de diagramas dos acordes da música. */
 @Composable
-fun ChordStrip(chords: List<String>, modifier: Modifier = Modifier) {
+fun ChordStrip(
+    chords: List<String>,
+    modifier: Modifier = Modifier,
+    instrument: ChordShapes.Instrument = ChordShapes.Instrument.GUITAR,
+    leftHanded: Boolean = false,
+    notation: com.cp1975.acordes.music.Chords.Notation = com.cp1975.acordes.music.Chords.Notation.STANDARD,
+) {
     if (chords.isEmpty()) return
     Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp)) {
-        chords.forEach { ChordDiagram(it, Modifier.padding(horizontal = 6.dp)) }
+        chords.forEach {
+            ChordDiagram(
+                it,
+                Modifier.padding(horizontal = 6.dp),
+                instrument = instrument,
+                leftHanded = leftHanded,
+                label = com.cp1975.acordes.music.Chords.displayChord(it, notation),
+            )
+        }
     }
 }
 
 @Composable
-fun ChordDiagram(chord: String, modifier: Modifier = Modifier) {
-    val shape = remember(chord) { ChordShapes.shape(chord) }
+fun ChordDiagram(
+    chord: String,
+    modifier: Modifier = Modifier,
+    instrument: ChordShapes.Instrument = ChordShapes.Instrument.GUITAR,
+    leftHanded: Boolean = false,
+    label: String = chord,
+) {
+    val shape = remember(chord, instrument) { ChordShapes.shape(chord, instrument) }
     val line = MaterialTheme.colorScheme.onSurface
     val dot = MaterialTheme.colorScheme.primary
     Column(modifier.width(64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(chord, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = dot, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = dot, maxLines = 1)
         if (shape == null) {
             Text("?", modifier = Modifier.height(78.dp))
         } else Box {
@@ -75,17 +95,20 @@ fun ChordDiagram(chord: String, modifier: Modifier = Modifier) {
                 val left = 6.dp.toPx()
                 val gridW = size.width - 2 * left
                 val gridH = size.height - top - 4.dp.toPx()
-                val dx = gridW / 5
+                val n = shape.frets.size
+                val dx = gridW / (n - 1)
                 val dy = gridH / 4
                 val stroke = 1.2.dp.toPx()
-                for (i in 0..5) drawLine(line, Offset(left + i * dx, top), Offset(left + i * dx, top + gridH), stroke)
+                for (i in 0 until n) drawLine(line, Offset(left + i * dx, top), Offset(left + i * dx, top + gridH), stroke)
                 for (j in 0..4) {
                     val w = if (j == 0 && shape.baseFret == 1) 4.dp.toPx() else stroke
                     drawLine(line, Offset(left, top + j * dy), Offset(left + gridW, top + j * dy), w)
                 }
                 val r = dx * 0.36f
                 shape.frets.forEachIndexed { s, f ->
-                    val x = left + s * dx
+                    // Canhotos: o diagrama aparece ao espelho.
+                    val col = if (leftHanded) n - 1 - s else s
+                    val x = left + col * dx
                     when {
                         f < 0 -> {
                             val y = top - 6.dp.toPx()

@@ -8,6 +8,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LibraryAdd
@@ -85,49 +87,69 @@ fun SongScreen(id: Long, onBack: () -> Unit, onEdit: (Long) -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     var addToSetlist by remember { mutableStateOf(false) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {},
-                navigationIcon = { BackButton(onBack) },
+    var chrome by rememberSaveable { mutableStateOf(true) }
+    Scaffold { p ->
+        val s = song
+        if (s != null) {
+            SongViewer(
+                s,
+                Modifier.padding(p),
+                onBack = onBack,
+                chromeVisible = chrome,
+                onChromeChange = { chrome = it },
+                onEdit = { onEdit(id) },
                 actions = {
                     IconButton(onClick = { addToSetlist = true }) {
                         Icon(Icons.Filled.LibraryAdd, contentDescription = stringResource(R.string.add_to_setlist))
                     }
-                    IconButton(onClick = { onEdit(id) }) { Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.edit)) }
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more)) }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        val url = song?.sourceUrl
-                        if (!url.isNullOrBlank()) {
+                    Box {
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more)) }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.open_original)) },
-                                leadingIcon = { Icon(Icons.Filled.OpenInBrowser, contentDescription = null) },
+                                text = { Text(stringResource(R.string.edit_song)) },
+                                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                                onClick = { menu = false; onEdit(id) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.duplicate_song)) },
+                                leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
                                 onClick = {
                                     menu = false
-                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                                    scope.launch {
+                                        val copyId = db.songs().insert(
+                                            s.copy(
+                                                id = 0,
+                                                title = context.getString(R.string.copy_of, s.title),
+                                                sourceUrl = null,
+                                                createdAt = System.currentTimeMillis(),
+                                                updatedAt = System.currentTimeMillis(),
+                                            ),
+                                        )
+                                        onEdit(copyId)
+                                    }
                                 },
                             )
+                            val url = s.sourceUrl
+                            if (!url.isNullOrBlank()) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.open_original)) },
+                                    leadingIcon = { Icon(Icons.Filled.OpenInBrowser, contentDescription = null) },
+                                    onClick = {
+                                        menu = false
+                                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                                    },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.delete_song)) },
+                                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
+                                onClick = { menu = false; confirmDelete = true },
+                            )
                         }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.share_chordpro)) },
-                            leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
-                            onClick = {
-                                menu = false
-                                song?.let { shareSong(context, it) }
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.delete_song)) },
-                            leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
-                            onClick = { menu = false; confirmDelete = true },
-                        )
                     }
                 },
             )
-        },
-    ) { p ->
-        val s = song
-        if (s != null) SongViewer(s, Modifier.padding(p))
+        }
     }
 
     if (confirmDelete) {
@@ -199,6 +221,7 @@ fun EditSongScreen(id: Long, onBack: () -> Unit, onSaved: (Long, Boolean) -> Uni
     var songKey by rememberSaveable { mutableStateOf("") }
     var content by rememberSaveable { mutableStateOf("") }
     var notes by rememberSaveable { mutableStateOf("") }
+    var tags by rememberSaveable { mutableStateOf("") }
     var loaded by rememberSaveable { mutableStateOf(id == 0L) }
     var original by remember { mutableStateOf<Song?>(null) }
 
@@ -212,6 +235,7 @@ fun EditSongScreen(id: Long, onBack: () -> Unit, onSaved: (Long, Boolean) -> Uni
                 songKey = s.songKey.orEmpty()
                 content = s.content
                 notes = s.notes.orEmpty()
+                tags = s.tags.orEmpty()
                 loaded = true
             }
         }
@@ -229,6 +253,7 @@ fun EditSongScreen(id: Long, onBack: () -> Unit, onSaved: (Long, Boolean) -> Uni
                         songKey = key,
                         content = content,
                         notes = notes.trim().ifBlank { null },
+                        tags = cleanTags(tags),
                     ),
                 )
                 onSaved(newId, true)
@@ -240,6 +265,7 @@ fun EditSongScreen(id: Long, onBack: () -> Unit, onSaved: (Long, Boolean) -> Uni
                         songKey = key,
                         content = content,
                         notes = notes.trim().ifBlank { null },
+                        tags = cleanTags(tags),
                         updatedAt = System.currentTimeMillis(),
                     ),
                 )
@@ -290,6 +316,14 @@ fun EditSongScreen(id: Long, onBack: () -> Unit, onSaved: (Long, Boolean) -> Uni
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
             OutlinedTextField(
+                value = tags,
+                onValueChange = { tags = it },
+                label = { Text(stringResource(R.string.tags)) },
+                supportingText = { Text(stringResource(R.string.tags_help)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+            OutlinedTextField(
                 value = notes,
                 onValueChange = { notes = it },
                 label = { Text(stringResource(R.string.notes)) },
@@ -332,3 +366,7 @@ fun shareSong(context: Context, song: Song) {
     }
     runCatching { context.startActivity(Intent.createChooser(send, song.title)) }
 }
+
+fun cleanTags(text: String): String? =
+    text.split(',').map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+        .joinToString(", ").ifBlank { null }

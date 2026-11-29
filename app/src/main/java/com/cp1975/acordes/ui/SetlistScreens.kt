@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TravelExplore
@@ -364,7 +365,19 @@ fun SetlistScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(setlist?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = {
+                    Column {
+                        Text(setlist?.name.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val list = entries.orEmpty()
+                        if (list.isNotEmpty()) {
+                            // Duração total: soma das durações definidas em cada música (autoscroll).
+                            val known = list.mapNotNull { it.song.scrollSeconds }
+                            val count = quantity(R.plurals.songs_count, list.size)
+                            val total = if (known.isEmpty()) "" else " · " + (if (known.size < list.size) "≈ " else "") + formatDuration(known.sum())
+                            Text(count + total, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
                     IconButton(
@@ -372,6 +385,15 @@ fun SetlistScreen(
                         enabled = !entries.isNullOrEmpty(),
                     ) {
                         Icon(Icons.Filled.Share, contentDescription = stringResource(R.string.share_setlist))
+                    }
+                    IconButton(
+                        onClick = {
+                            val prefs = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+                            printSongs(context, setlist?.name.orEmpty(), entries.orEmpty().map { it.song }, notationPref(prefs))
+                        },
+                        enabled = !entries.isNullOrEmpty(),
+                    ) {
+                        Icon(Icons.Filled.Print, contentDescription = stringResource(R.string.print_pdf))
                     }
                     IconButton(onClick = { onPlay(0) }, enabled = !entries.isNullOrEmpty()) {
                         Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.play_setlist))
@@ -538,35 +560,21 @@ fun SetlistPlayScreen(setlistId: Long, startIndex: Int, onBack: () -> Unit, onEd
     val safeIndex = index.coerceIn(0, (entries.size - 1).coerceAtLeast(0))
     val entry = entries.getOrNull(safeIndex)
 
+    var chrome by rememberSaveable { mutableStateOf(true) }
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        "${setlist?.name.orEmpty()}  ${if (entries.isEmpty()) "" else "${safeIndex + 1}/${entries.size}"}",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                navigationIcon = { BackButton(onBack) },
-                actions = {
-                    if (entry != null) {
-                        IconButton(onClick = { onEdit(entry.song.id) }) { Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.edit)) }
-                    }
-                },
-            )
-        },
         bottomBar = {
-            BottomAppBar {
-                FilledTonalButton(onClick = { index = safeIndex - 1 }, enabled = safeIndex > 0, modifier = Modifier.padding(start = 8.dp)) {
-                    Icon(Icons.Filled.ChevronLeft, contentDescription = null)
-                    Text(stringResource(R.string.previous))
-                }
-                Spacer(Modifier.weight(1f))
-                val next = entries.getOrNull(safeIndex + 1)
-                FilledTonalButton(onClick = { index = safeIndex + 1 }, enabled = next != null, modifier = Modifier.padding(end = 8.dp)) {
-                    Text(next?.song?.title ?: stringResource(R.string.end), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
-                    Icon(Icons.Filled.ChevronRight, contentDescription = null)
+            if (chrome) {
+                BottomAppBar {
+                    FilledTonalButton(onClick = { index = safeIndex - 1 }, enabled = safeIndex > 0, modifier = Modifier.padding(start = 8.dp)) {
+                        Icon(Icons.Filled.ChevronLeft, contentDescription = null)
+                        Text(stringResource(R.string.previous))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    val next = entries.getOrNull(safeIndex + 1)
+                    FilledTonalButton(onClick = { index = safeIndex + 1 }, enabled = next != null, modifier = Modifier.padding(end = 8.dp)) {
+                        Text(next?.song?.title ?: stringResource(R.string.end), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
+                        Icon(Icons.Filled.ChevronRight, contentDescription = null)
+                    }
                 }
             }
         },
@@ -575,8 +583,13 @@ fun SetlistPlayScreen(setlistId: Long, startIndex: Int, onBack: () -> Unit, onEd
             SongViewer(
                 entry.song,
                 Modifier.padding(p),
+                onBack = onBack,
+                chromeVisible = chrome,
+                onChromeChange = { chrome = it },
                 onPrev = if (safeIndex > 0) ({ index = safeIndex - 1 }) else null,
                 onNext = if (safeIndex < entries.lastIndex) ({ index = safeIndex + 1 }) else null,
+                position = safeIndex to entries.size,
+                onEdit = { onEdit(entry.song.id) },
             )
         }
     }

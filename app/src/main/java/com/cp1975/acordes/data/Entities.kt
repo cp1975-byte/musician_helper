@@ -31,6 +31,8 @@ data class Song(
     val midiBankLsb: Int? = null,
     /** Faixa de acompanhamento (endereço content:// de um ficheiro de áudio no telemóvel). */
     val audioUri: String? = null,
+    /** Etiquetas separadas por vírgulas (ex.: "rock, casamentos"). */
+    val tags: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
 )

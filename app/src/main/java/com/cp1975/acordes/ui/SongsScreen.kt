@@ -12,6 +12,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.RadioButton
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TravelExplore
@@ -59,8 +69,21 @@ fun SongsScreen(
     val db = rememberDb()
     val songs by remember { db.songs().observeAll() }.collectAsState(initial = null)
     var query by rememberSaveable { mutableStateOf("") }
-    val filtered = remember(songs, query) { filterSongs(songs.orEmpty(), query) }
     val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE) }
+    var sort by remember { mutableStateOf(runCatching { SongSort.valueOf(prefs.getString("sort", null) ?: "TITLE") }.getOrDefault(SongSort.TITLE)) }
+    var sortMenu by remember { mutableStateOf(false) }
+    var tag by rememberSaveable { mutableStateOf<String?>(null) }
+    val allTags = remember(songs) { songs.orEmpty().flatMap { tagsOf(it) }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() } }
+    val filtered = remember(songs, query, sort, tag) {
+        val base = songs.orEmpty().filter { s -> tag == null || tagsOf(s).any { it.equals(tag, true) } }
+        val sorted = when (sort) {
+            SongSort.TITLE -> base.sortedBy { it.title.normalized() }
+            SongSort.ARTIST -> base.sortedWith(compareBy<Song>({ it.artist.normalized().ifBlank { "\uFFFF" } }, { it.title.normalized() }))
+            SongSort.RECENT -> base.sortedByDescending { it.updatedAt }
+        }
+        filterSongs(sorted, query)
+    }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val importFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -81,6 +104,28 @@ fun SongsScreen(
                     }
                     IconButton(onClick = { importFiles.launch(arrayOf("*/*")) }) {
                         Icon(Icons.Filled.Description, contentDescription = stringResource(R.string.import_files))
+                    }
+                    Box {
+                        IconButton(onClick = { sortMenu = true }) {
+                            Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = stringResource(R.string.sort))
+                        }
+                        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                            listOf(
+                                SongSort.TITLE to R.string.sort_title,
+                                SongSort.ARTIST to R.string.sort_artist,
+                                SongSort.RECENT to R.string.sort_recent,
+                            ).forEach { (mode, label) ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(label)) },
+                                    leadingIcon = { RadioButton(selected = sort == mode, onClick = null) },
+                                    onClick = {
+                                        sort = mode
+                                        sortMenu = false
+                                        prefs.edit().putString("sort", mode.name).apply()
+                                    },
+                                )
+                            }
+                        }
                     }
                     IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings)) }
                 },
@@ -105,6 +150,17 @@ fun SongsScreen(
                 },
                 singleLine = true,
             )
+            if (allTags.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    FilterChip(selected = tag == null, onClick = { tag = null }, label = { Text(stringResource(R.string.all_songs)) })
+                    allTags.forEach { t ->
+                        FilterChip(selected = tag.equals(t, true), onClick = { tag = if (tag.equals(t, true)) null else t }, label = { Text(t) })
+                    }
+                }
+            }
             val list = songs
             when {
                 list == null -> Unit
@@ -121,10 +177,11 @@ fun SongsScreen(
 @Composable
 fun SongRow(song: Song, onClick: () -> Unit) {
     val key = song.songKey
+    val sub = listOfNotNull(song.artist.ifBlank { null }, tagsOf(song).takeIf { it.isNotEmpty() }?.joinToString(", ") { "#$it" })
     ListItem(
         headlineContent = { Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = if (song.artist.isNotBlank()) {
-            { Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        supportingContent = if (sub.isNotEmpty()) {
+            { Text(sub.joinToString(" · "), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         } else {
             null
         },
@@ -145,3 +202,8 @@ fun filterSongs(songs: List<Song>, query: String): List<Song> {
     val inLyrics = songs.filter { it !in inMeta && it.content.normalized().contains(q) }
     return inMeta + inLyrics
 }
+
+enum class SongSort { TITLE, ARTIST, RECENT }
+
+fun tagsOf(song: Song): List<String> =
+    song.tags.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }

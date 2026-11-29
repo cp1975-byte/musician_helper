@@ -1,6 +1,28 @@
 package com.cp1975.acordes.ui
 
 import android.content.Context
+import android.app.Activity
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
@@ -116,6 +138,21 @@ const val PREF_DIAGRAMS = "diagrams"
 const val PREF_MIDI = "midi"
 const val PREF_MIDI_DEVICE = "midiDevice"
 const val PREF_MIDI_CHANNEL = "midiChannel"
+const val PREF_LYRICS_ONLY = "lyricsOnly"
+const val PREF_FIT_WIDTH = "fitWidth"
+const val PREF_NOTATION = "notation"
+const val PREF_INSTRUMENT = "instrument"
+const val PREF_LEFT_HANDED = "leftHanded"
+const val PREF_SCROLL_DELAY = "scrollDelay"
+const val PREF_THEME = "theme"
+
+fun notationPref(prefs: android.content.SharedPreferences): Chords.Notation =
+    runCatching { Chords.Notation.valueOf(prefs.getString(PREF_NOTATION, null) ?: "STANDARD") }.getOrDefault(Chords.Notation.STANDARD)
+
+fun instrumentPref(prefs: android.content.SharedPreferences): com.cp1975.acordes.music.ChordShapes.Instrument =
+    runCatching {
+        com.cp1975.acordes.music.ChordShapes.Instrument.valueOf(prefs.getString(PREF_INSTRUMENT, null) ?: "GUITAR")
+    }.getOrDefault(com.cp1975.acordes.music.ChordShapes.Instrument.GUITAR)
 
 fun beatsPerBar(timeSig: String?): Int =
     timeSig?.substringBefore('/')?.trim()?.toIntOrNull()?.coerceIn(1, 16) ?: 4
@@ -163,16 +200,29 @@ fun StageTheme(enabled: Boolean, content: @Composable () -> Unit) {
     )
 }
 
+/** O que aparece no centro da barra de comando; toca-se para mudar (como no SongbookPro). */
+private enum class InfoMode { KEY, CLOCK, POSITION }
+
 /**
- * Mostra a cifra para tocar: transposição, capo, autoscroll, metrónomo, nota de referência,
- * modo palco, zonas de toque e pedais Bluetooth (teclas Page Down/Up, Espaço, Enter, setas).
+ * Ecrã da música, inspirado no OnSong e no SongbookPro:
+ *  - barra de comando no topo (voltar, título, info que alterna tom/hora/posição, Ações rápidas);
+ *  - Live Bar no canto inferior direito (autoscroll, metrónomo, faixa);
+ *  - toque no meio mostra/esconde a barra (ecrã inteiro); em cima/em baixo muda de página;
+ *  - deslizar para os lados muda de música na setlist; pedais Bluetooth (Page Down/Up, setas, Espaço).
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SongViewer(
     song: Song,
     modifier: Modifier = Modifier,
+    onBack: () -> Unit,
+    chromeVisible: Boolean,
+    onChromeChange: (Boolean) -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
     onPrev: (() -> Unit)? = null,
     onNext: (() -> Unit)? = null,
+    position: Pair<Int, Int>? = null,
+    onEdit: (() -> Unit)? = null,
 ) {
     val db = rememberDb()
     val scope = rememberCoroutineScope()
@@ -180,10 +230,18 @@ fun SongViewer(
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     var fontSize by remember { mutableFloatStateOf(prefs.getFloat("fontSize", 16f)) }
     var stage by remember { mutableStateOf(prefs.getBoolean(PREF_STAGE, false)) }
+    var diagrams by remember { mutableStateOf(prefs.getBoolean(PREF_DIAGRAMS, false)) }
+    var lyricsOnly by remember { mutableStateOf(prefs.getBoolean(PREF_LYRICS_ONLY, false)) }
+    var fitWidth by remember { mutableStateOf(prefs.getBoolean(PREF_FIT_WIDTH, true)) }
     val zones = remember { prefs.getBoolean(PREF_ZONES, true) }
+    val notation = remember { notationPref(prefs) }
+    val instrument = remember { instrumentPref(prefs) }
+    val leftHanded = remember { prefs.getBoolean(PREF_LEFT_HANDED, false) }
+    val scrollDelay = remember { prefs.getInt(PREF_SCROLL_DELAY, 0) }
     var showSettings by remember { mutableStateOf(false) }
     var showTuner by remember { mutableStateOf(false) }
-    var diagrams by remember { mutableStateOf(prefs.getBoolean(PREF_DIAGRAMS, false)) }
+    var showActions by remember { mutableStateOf(false) }
+    var infoMode by rememberSaveable { mutableStateOf(InfoMode.KEY) }
 
     // Ecrã sempre ligado enquanto uma cifra está aberta.
     val view = LocalView.current
@@ -191,12 +249,26 @@ fun SongViewer(
         view.keepScreenOn = true
         onDispose { view.keepScreenOn = false }
     }
+    // Ecrã inteiro: esconde também as barras do sistema.
+    val window = (context as? Activity)?.window
+    LaunchedEffect(chromeVisible, window) {
+        val w = window ?: return@LaunchedEffect
+        val c = WindowCompat.getInsetsController(w, view)
+        if (chromeVisible) {
+            c.show(WindowInsetsCompat.Type.systemBars())
+        } else {
+            c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            c.hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    DisposableEffect(window) {
+        onDispose { window?.let { WindowCompat.getInsetsController(it, view).show(WindowInsetsCompat.Type.systemBars()) } }
+    }
 
     val metronome = remember { Metronome() }
     val beat by metronome.beat.collectAsState()
     DisposableEffect(Unit) { onDispose { metronome.stop() } }
     val bar = beatsPerBar(song.timeSig)
-    // Ao mudar de música (setlist) com o metrónomo ligado, segue o tempo da nova música.
     LaunchedEffect(song.id, song.tempo, song.timeSig) {
         if (metronome.running) metronome.start(scope, song.tempo ?: 100, bar)
     }
@@ -207,8 +279,9 @@ fun SongViewer(
     val shapesKey = if (song.capo > 0) Chords.transposeKey(baseKey, shapeShift) else null
     val flats = Chords.shouldUseFlats(baseKey, shapeShift)
     val text = remember(song.content, shapeShift, flats) { Chords.transposeText(song.content, shapeShift, flats) }
+    fun keyName(k: String?) = k?.let { Chords.displayChord(it, notation) }
 
-    // MIDI: muda o patch do aparelho (ex.: GT-1000) quando a música abre.
+    // MIDI: muda o patch do aparelho quando a música abre.
     LaunchedEffect(song.id, song.midiProgram, song.midiBankMsb, song.midiBankLsb) {
         val program = song.midiProgram ?: return@LaunchedEffect
         if (!prefs.getBoolean(PREF_MIDI, false)) return@LaunchedEffect
@@ -238,7 +311,26 @@ fun SongViewer(
     val hScroll = remember(song.id) { ScrollState(0) }
     var autoscroll by remember(song.id) { mutableStateOf(false) }
     var viewportPx by remember { mutableIntStateOf(0) }
+    var viewportWidthPx by remember { mutableIntStateOf(0) }
     val scrollSeconds by rememberUpdatedState(song.scrollSeconds ?: trackSeconds ?: DEFAULT_SCROLL_SECONDS)
+
+    LaunchedEffect(autoscroll, song.id) {
+        if (!autoscroll) return@LaunchedEffect
+        // Atraso antes de começar (definido nas Definições).
+        if (scrollDelay > 0 && vScroll.value == 0) delay(scrollDelay * 1000L)
+        var last = withFrameNanos { it }
+        while (isActive) {
+            val now = withFrameNanos { it }
+            val dt = (now - last) / 1_000_000_000f
+            last = now
+            val max = vScroll.maxValue
+            if (max <= 0 || vScroll.value >= max) {
+                autoscroll = false
+                break
+            }
+            vScroll.scrollBy(max / scrollSeconds.toFloat() * dt)
+        }
+    }
 
     fun toggleTrack() {
         val uri = song.audioUri ?: return
@@ -273,19 +365,11 @@ fun SongViewer(
         autoscroll = true
     }
 
-    LaunchedEffect(autoscroll, song.id) {
-        if (!autoscroll) return@LaunchedEffect
-        var last = withFrameNanos { it }
-        while (isActive) {
-            val now = withFrameNanos { it }
-            val dt = (now - last) / 1_000_000_000f
-            last = now
-            val max = vScroll.maxValue
-            if (max <= 0 || vScroll.value >= max) {
-                autoscroll = false
-                break
-            }
-            vScroll.scrollBy(max / scrollSeconds.toFloat() * dt)
+    fun toggleMetronome() {
+        when {
+            metronome.running -> metronome.stop()
+            song.tempo == null -> showSettings = true
+            else -> metronome.start(scope, song.tempo, bar)
         }
     }
 
@@ -310,6 +394,9 @@ fun SongViewer(
         if (t > 6) t -= 12
         scope.launch { db.songs().setTranspose(song.id, t) }
     }
+    fun setCapo(value: Int) {
+        scope.launch { db.songs().update(song.copy(capo = value.coerceIn(0, 11))) }
+    }
     fun setFont(value: Float) {
         fontSize = value.coerceIn(10f, 40f)
         prefs.edit().putFloat("fontSize", fontSize).apply()
@@ -317,25 +404,48 @@ fun SongViewer(
     fun setScrollSeconds(value: Int) {
         scope.launch { db.songs().update(song.copy(scrollSeconds = value.coerceIn(10, 3600))) }
     }
+    fun savePref(key: String, value: Boolean) = prefs.edit().putBoolean(key, value).apply()
 
     val focus = remember { FocusRequester() }
-    LaunchedEffect(song.id, showSettings) {
-        if (!showSettings) {
+    LaunchedEffect(song.id, showSettings, showActions) {
+        if (!showSettings && !showActions) {
             delay(150)
             runCatching { focus.requestFocus() }
         }
     }
 
+    // Texto a mostrar (com notação escolhida e, se pedido, só a letra).
+    val lines = remember(text, lyricsOnly) {
+        val src = if (lyricsOnly) Chords.lyricsOnly(text) else text
+        src.lines().map { it to (!lyricsOnly && Chords.isChordLine(it)) }
+    }
+    val maxChars = remember(lines, notation) { lines.maxOfOrNull { (l, c) -> Chords.displayLine(l, c, notation).length } ?: 0 }
+
+    // Ajustar à largura: reduz a letra só o necessário para nenhuma linha sair do ecrã.
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val charPxAt100 = remember(density) {
+        measurer.measure("0000000000", TextStyle(fontFamily = FontFamily.Monospace, fontSize = 100.sp)).size.width / 10f
+    }
+    val contentPadPx = with(density) { 32.dp.toPx() }
+    val effectiveFont = if (fitWidth && maxChars > 0 && viewportWidthPx > 0 && charPxAt100 > 0f) {
+        val fit = (viewportWidthPx - contentPadPx) / maxChars * 100f / charPxAt100
+        minOf(fontSize, fit).coerceAtLeast(8f)
+    } else {
+        fontSize
+    }
+
     StageTheme(stage) {
         val chordColor = MaterialTheme.colorScheme.primary
-        val annotated = remember(text, chordColor) {
+        val annotated = remember(lines, chordColor, notation) {
             buildAnnotatedString {
-                text.lines().forEachIndexed { i, line ->
+                lines.forEachIndexed { i, (line, isChord) ->
                     if (i > 0) append('\n')
-                    if (Chords.isChordLine(line)) {
-                        withStyle(SpanStyle(color = chordColor, fontWeight = FontWeight.Bold)) { append(line) }
+                    val shown = Chords.displayLine(line, isChord, notation)
+                    if (isChord) {
+                        withStyle(SpanStyle(color = chordColor, fontWeight = FontWeight.Bold)) { append(shown) }
                     } else {
-                        append(line)
+                        append(shown)
                     }
                 }
             }
@@ -358,159 +468,158 @@ fun SongViewer(
                 .focusable(),
             color = MaterialTheme.colorScheme.background,
         ) {
-            Column(Modifier.fillMaxSize()) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    Text(song.title, style = MaterialTheme.typography.titleLarge)
-                    val info = listOfNotNull(
-                        song.artist.ifBlank { null },
-                        if (song.capo > 0 && shapesKey != null) stringResource(R.string.capo_label, song.capo, shapesKey) else null,
-                        song.tempo?.let { "$it BPM" },
-                        song.timeSig,
-                    )
-                    if (info.isNotEmpty()) {
-                        Text(
-                            info.joinToString(" · "),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Box(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize()) {
+                    if (chromeVisible) {
+                        CommandBar(
+                            title = song.title,
+                            subtitle = song.artist,
+                            info = when (infoMode) {
+                                InfoMode.KEY -> {
+                                    val k = keyName(soundingKey) ?: "—"
+                                    if (song.capo > 0) "$k · Capo ${song.capo}" else k
+                                }
+                                InfoMode.CLOCK -> rememberClock()
+                                InfoMode.POSITION -> position?.let { "${it.first + 1}/${it.second}" } ?: ""
+                            },
+                            onInfoClick = {
+                                infoMode = when (infoMode) {
+                                    InfoMode.KEY -> InfoMode.CLOCK
+                                    InfoMode.CLOCK -> if (position != null) InfoMode.POSITION else InfoMode.KEY
+                                    InfoMode.POSITION -> InfoMode.KEY
+                                }
+                            },
+                            onBack = onBack,
+                            actions = actions,
+                            onQuickActions = { showActions = true },
                         )
                     }
-                }
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = { setTranspose(song.transpose - 1) }) {
-                        Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.transpose_down))
-                    }
-                    val shift = if (song.transpose == 0) "" else " (${if (song.transpose > 0) "+" else ""}${song.transpose})"
-                    Text(
-                        stringResource(R.string.key_label, soundingKey ?: "—") + shift,
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.clickable { setTranspose(0) }.padding(8.dp),
-                    )
-                    IconButton(onClick = { setTranspose(song.transpose + 1) }) {
-                        Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.transpose_up))
-                    }
-                    Spacer(Modifier.width(8.dp))
-
-                    IconToggleButton(checked = autoscroll, onCheckedChange = { autoscroll = it }) {
-                        Icon(
-                            if (autoscroll) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = stringResource(if (autoscroll) R.string.stop_autoscroll else R.string.start_autoscroll),
+                    if (position != null && position.second > 0) {
+                        // Linha fina de progresso na setlist (como no OnSong).
+                        LinearProgressIndicator(
+                            progress = { (position.first + 1f) / position.second },
+                            modifier = Modifier.fillMaxWidth().height(3.dp),
                         )
                     }
-                    if (autoscroll) {
-                        IconButton(onClick = { setScrollSeconds((scrollSeconds * 1.15f).roundToInt()) }) {
-                            Icon(Icons.Filled.FastRewind, contentDescription = stringResource(R.string.scroll_slower))
-                        }
-                        Text(formatDuration(scrollSeconds), style = MaterialTheme.typography.labelMedium)
-                        IconButton(onClick = { setScrollSeconds((scrollSeconds * 0.87f).roundToInt()) }) {
-                            Icon(Icons.Filled.FastForward, contentDescription = stringResource(R.string.scroll_faster))
-                        }
+                    if (diagrams && !lyricsOnly) {
+                        val chordList = remember(text) { Chords.chordsIn(text) }
+                        ChordStrip(chordList, instrument = instrument, leftHanded = leftHanded, notation = notation)
                     }
-
-                    IconToggleButton(
-                        checked = beat >= 0,
-                        onCheckedChange = { on ->
-                            when {
-                                !on -> metronome.stop()
-                                song.tempo == null -> showSettings = true
-                                else -> metronome.start(scope, song.tempo, bar)
-                            }
-                        },
-                    ) {
-                        Icon(Icons.Filled.AvTimer, contentDescription = stringResource(R.string.metronome))
-                    }
-                    if (beat >= 0) BeatDots(beat, bar)
-
-                    val root = Chords.rootIndex(soundingKey)
-                    IconButton(onClick = { if (root != null) Pitch.play(scope, root) }, enabled = root != null) {
-                        Icon(Icons.Filled.GraphicEq, contentDescription = stringResource(R.string.play_pitch))
-                    }
-                    IconToggleButton(
-                        checked = stage,
-                        onCheckedChange = {
-                            stage = it
-                            prefs.edit().putBoolean(PREF_STAGE, it).apply()
-                        },
-                    ) {
-                        Icon(Icons.Filled.Brightness4, contentDescription = stringResource(R.string.stage_mode))
-                    }
-                    if (song.audioUri != null) {
-                        IconToggleButton(checked = trackPlaying, onCheckedChange = { toggleTrack() }) {
-                            Icon(
-                                if (trackPlaying) Icons.Filled.Stop else Icons.Filled.Audiotrack,
-                                contentDescription = stringResource(R.string.backing_track),
-                            )
-                        }
-                    }
-                    IconToggleButton(
-                        checked = diagrams,
-                        onCheckedChange = {
-                            diagrams = it
-                            prefs.edit().putBoolean(PREF_DIAGRAMS, it).apply()
-                        },
-                    ) {
-                        Icon(Icons.Filled.GridOn, contentDescription = stringResource(R.string.chord_diagrams))
-                    }
-                    IconButton(onClick = { showTuner = true }) {
-                        Icon(Icons.Filled.Mic, contentDescription = stringResource(R.string.tuner))
-                    }
-                    TextButton(onClick = { setFont(fontSize - 2f) }) { Text("A−", fontSize = 14.sp) }
-                    TextButton(onClick = { setFont(fontSize + 2f) }) { Text("A+", fontSize = 18.sp) }
-                    IconButton(onClick = { showSettings = true }) {
-                        Icon(Icons.Filled.Tune, contentDescription = stringResource(R.string.song_settings))
-                    }
-                }
-                if (diagrams) {
-                    val chordList = remember(text) { Chords.chordsIn(text) }
-                    ChordStrip(chordList)
-                }
-                HorizontalDivider()
-                key(song.id) {
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .onSizeChanged { viewportPx = it.height }
-                            .pointerInput(zones, song.id) {
-                                if (zones) {
+                    if (chromeVisible) HorizontalDivider()
+                    key(song.id) {
+                        var dragX by remember { mutableFloatStateOf(0f) }
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .onSizeChanged {
+                                    viewportPx = it.height
+                                    viewportWidthPx = it.width
+                                }
+                                .pointerInput(zones, song.id, chromeVisible) {
                                     detectTapGestures(onTap = { o ->
                                         val h = size.height
                                         when {
-                                            o.y < h * 0.3f -> back()
-                                            o.y > h * 0.7f -> forward()
+                                            zones && o.y < h * 0.3f -> back()
+                                            zones && o.y > h * 0.7f -> forward()
+                                            else -> onChromeChange(!chromeVisible)
                                         }
                                     })
                                 }
-                            },
-                    ) {
-                        Column(Modifier.fillMaxSize().verticalScroll(vScroll).padding(16.dp)) {
-                            val notes = song.notes
-                            if (!notes.isNullOrBlank()) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                                ) {
-                                    Text(notes, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(10.dp))
+                                .then(
+                                    if (fitWidth && (onPrev != null || onNext != null)) {
+                                        Modifier.pointerInput(song.id) {
+                                            detectHorizontalDragGestures(
+                                                onDragStart = { dragX = 0f },
+                                                onHorizontalDrag = { _, dx -> dragX += dx },
+                                                onDragEnd = {
+                                                    val limit = size.width * 0.18f
+                                                    if (dragX < -limit) onNext?.invoke()
+                                                    if (dragX > limit) onPrev?.invoke()
+                                                },
+                                            )
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        ) {
+                            Column(Modifier.fillMaxSize().verticalScroll(vScroll).padding(16.dp)) {
+                                if (!chromeVisible) {
+                                    Text(song.title, style = MaterialTheme.typography.titleMedium)
+                                    Spacer(Modifier.height(8.dp))
                                 }
+                                val notes = song.notes
+                                if (!notes.isNullOrBlank()) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                                    ) {
+                                        Text(notes, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(10.dp))
+                                    }
+                                }
+                                Box(if (fitWidth) Modifier else Modifier.horizontalScroll(hScroll)) {
+                                    Text(
+                                        annotated,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = effectiveFont.sp,
+                                        lineHeight = (effectiveFont * 1.35f).sp,
+                                        softWrap = false,
+                                    )
+                                }
+                                Spacer(Modifier.size(1.dp, with(density) { (viewportPx / 2).toDp() }))
                             }
-                            Box(Modifier.horizontalScroll(hScroll)) {
-                                Text(
-                                    annotated,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = fontSize.sp,
-                                    lineHeight = (fontSize * 1.35f).sp,
-                                    softWrap = false,
-                                )
-                            }
-                            // Espaço no fim para a última linha poder subir até ao meio do ecrã.
-                            Spacer(Modifier.size(1.dp, with(LocalDensity.current) { (viewportPx / 2).toDp() }))
                         }
                     }
                 }
+
+                // Live Bar: botões grandes para usar a tocar.
+                LiveBar(
+                    autoscroll = autoscroll,
+                    onAutoscroll = { autoscroll = !autoscroll },
+                    metronomeOn = beat >= 0,
+                    beat = beat,
+                    bar = bar,
+                    onMetronome = { toggleMetronome() },
+                    hasTrack = song.audioUri != null,
+                    trackPlaying = trackPlaying,
+                    onTrack = { toggleTrack() },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
+                )
             }
+        }
+
+        if (showActions) {
+            QuickActionsSheet(
+                onDismiss = { showActions = false },
+                keyLabel = (keyName(soundingKey) ?: "—") +
+                    if (song.transpose == 0) "" else " (${if (song.transpose > 0) "+" else ""}${song.transpose})",
+                onTranspose = { setTranspose(song.transpose + it) },
+                onResetKey = { setTranspose(0) },
+                capo = song.capo,
+                capoShapes = keyName(shapesKey),
+                onCapo = { setCapo(song.capo + it) },
+                fontSize = fontSize.roundToInt(),
+                onFont = { setFont(fontSize + it) },
+                scrollLabel = formatDuration(scrollSeconds),
+                onScroll = { faster -> setScrollSeconds((scrollSeconds * if (faster) 0.87f else 1.15f).roundToInt()) },
+                lyricsOnly = lyricsOnly,
+                onLyricsOnly = { lyricsOnly = it; savePref(PREF_LYRICS_ONLY, it) },
+                fitWidth = fitWidth,
+                onFitWidth = { fitWidth = it; savePref(PREF_FIT_WIDTH, it) },
+                diagrams = diagrams,
+                onDiagrams = { diagrams = it; savePref(PREF_DIAGRAMS, it) },
+                stage = stage,
+                onStage = { stage = it; savePref(PREF_STAGE, it) },
+                canPitch = Chords.rootIndex(soundingKey) != null,
+                onPitch = { Chords.rootIndex(soundingKey)?.let { Pitch.play(scope, it) } },
+                onTuner = { showActions = false; showTuner = true },
+                onSongSettings = { showActions = false; showSettings = true },
+                onEdit = onEdit?.let { e -> { showActions = false; e() } },
+                onShare = { showActions = false; shareSong(context, song) },
+                onPrint = { showActions = false; printSongs(context, song.title, listOf(song), notation) },
+            )
         }
     }
 
@@ -526,6 +635,239 @@ fun SongViewer(
             },
         )
     }
+}
+
+@Composable
+private fun rememberClock(): String {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            delay(15_000)
+            now = System.currentTimeMillis()
+        }
+    }
+    return remember(now / 60_000) { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now)) }
+}
+
+@Composable
+private fun CommandBar(
+    title: String,
+    subtitle: String,
+    info: String,
+    onInfoClick: () -> Unit,
+    onBack: () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+    onQuickActions: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().height(56.dp).padding(end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BackButton(onBack)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle.isNotBlank()) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (info.isNotBlank()) {
+            Surface(
+                onClick = onInfoClick,
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            ) {
+                Text(
+                    info,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    maxLines = 1,
+                )
+            }
+        }
+        actions()
+        IconButton(onClick = onQuickActions) {
+            Icon(Icons.Filled.Tune, contentDescription = stringResource(R.string.quick_actions))
+        }
+    }
+}
+
+@Composable
+private fun LiveBar(
+    autoscroll: Boolean,
+    onAutoscroll: () -> Unit,
+    metronomeOn: Boolean,
+    beat: Int,
+    bar: Int,
+    onMetronome: () -> Unit,
+    hasTrack: Boolean,
+    trackPlaying: Boolean,
+    onTrack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.End) {
+        if (hasTrack) {
+            LiveButton(
+                icon = if (trackPlaying) Icons.Filled.Stop else Icons.Filled.Audiotrack,
+                label = stringResource(R.string.backing_track),
+                active = trackPlaying,
+                onClick = onTrack,
+            )
+        }
+        Box(contentAlignment = Alignment.Center) {
+            val flash = metronomeOn && beat == 0
+            LiveButton(
+                icon = Icons.Filled.AvTimer,
+                label = stringResource(R.string.metronome),
+                active = metronomeOn,
+                highlight = flash,
+                onClick = onMetronome,
+            )
+            if (metronomeOn) {
+                Text(
+                    "${beat + 1}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp),
+                )
+            }
+        }
+        LiveButton(
+            icon = if (autoscroll) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+            label = stringResource(if (autoscroll) R.string.stop_autoscroll else R.string.start_autoscroll),
+            active = autoscroll,
+            onClick = onAutoscroll,
+            large = true,
+        )
+    }
+}
+
+@Composable
+private fun LiveButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    highlight: Boolean = false,
+    large: Boolean = false,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val container = when {
+        highlight -> scheme.tertiary
+        active -> scheme.primary
+        else -> scheme.surfaceVariant.copy(alpha = 0.92f)
+    }
+    val content = if (active || highlight) scheme.onPrimary else scheme.onSurfaceVariant
+    FloatingActionButton(
+        onClick = onClick,
+        containerColor = container,
+        contentColor = content,
+        modifier = Modifier.size(if (large) 64.dp else 52.dp),
+    ) {
+        Icon(icon, contentDescription = label, modifier = Modifier.size(if (large) 32.dp else 26.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuickActionsSheet(
+    onDismiss: () -> Unit,
+    keyLabel: String,
+    onTranspose: (Int) -> Unit,
+    onResetKey: () -> Unit,
+    capo: Int,
+    capoShapes: String?,
+    onCapo: (Int) -> Unit,
+    fontSize: Int,
+    onFont: (Float) -> Unit,
+    scrollLabel: String,
+    onScroll: (faster: Boolean) -> Unit,
+    lyricsOnly: Boolean,
+    onLyricsOnly: (Boolean) -> Unit,
+    fitWidth: Boolean,
+    onFitWidth: (Boolean) -> Unit,
+    diagrams: Boolean,
+    onDiagrams: (Boolean) -> Unit,
+    stage: Boolean,
+    onStage: (Boolean) -> Unit,
+    canPitch: Boolean,
+    onPitch: () -> Unit,
+    onTuner: () -> Unit,
+    onSongSettings: () -> Unit,
+    onEdit: (() -> Unit)?,
+    onShare: () -> Unit,
+    onPrint: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+            Text(stringResource(R.string.quick_actions), style = MaterialTheme.typography.titleMedium)
+
+            StepperRow(stringResource(R.string.key), keyLabel, { onTranspose(-1) }, { onTranspose(1) }, onLabelClick = onResetKey)
+            StepperRow(
+                stringResource(R.string.capo),
+                if (capo == 0) "0" else if (capoShapes != null) "$capo ($capoShapes)" else "$capo",
+                { onCapo(-1) },
+                { onCapo(1) },
+            )
+            StepperRow(stringResource(R.string.font_size), "$fontSize", { onFont(-2f) }, { onFont(2f) })
+            StepperRow(stringResource(R.string.autoscroll), scrollLabel, { onScroll(false) }, { onScroll(true) })
+
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(selected = lyricsOnly, onClick = { onLyricsOnly(!lyricsOnly) }, label = { Text(stringResource(R.string.lyrics_only)) })
+                FilterChip(selected = fitWidth, onClick = { onFitWidth(!fitWidth) }, label = { Text(stringResource(R.string.fit_width)) })
+                FilterChip(selected = diagrams, onClick = { onDiagrams(!diagrams) }, label = { Text(stringResource(R.string.chord_diagrams)) })
+                FilterChip(selected = stage, onClick = { onStage(!stage) }, label = { Text(stringResource(R.string.stage_mode)) })
+            }
+            HorizontalDivider()
+            ActionRow(Icons.Filled.GraphicEq, stringResource(R.string.play_pitch), enabled = canPitch, onClick = onPitch)
+            ActionRow(Icons.Filled.Mic, stringResource(R.string.tuner), onClick = onTuner)
+            ActionRow(Icons.Filled.Tune, stringResource(R.string.song_settings), onClick = onSongSettings)
+            if (onEdit != null) ActionRow(Icons.Filled.Edit, stringResource(R.string.edit_song), onClick = onEdit)
+            ActionRow(Icons.Filled.Share, stringResource(R.string.share_chordpro), onClick = onShare)
+            ActionRow(Icons.Filled.Print, stringResource(R.string.print_pdf), onClick = onPrint)
+        }
+    }
+}
+
+@Composable
+private fun StepperRow(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit, onLabelClick: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        IconButton(onClick = onMinus) { Icon(Icons.Filled.Remove, contentDescription = null) }
+        Text(
+            value,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier
+                .then(if (onLabelClick != null) Modifier.clickable(onClick = onLabelClick) else Modifier)
+                .padding(horizontal = 4.dp),
+        )
+        IconButton(onClick = onPlus) { Icon(Icons.Filled.Add, contentDescription = null) }
+    }
+}
+
+@Composable
+private fun ActionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    ListItem(
+        leadingContent = { Icon(icon, contentDescription = null) },
+        headlineContent = { Text(label) },
+        modifier = Modifier.clickable(enabled = enabled, onClick = onClick),
+        colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = Color.Transparent),
+    )
 }
 
 @Composable

@@ -17,6 +17,12 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import com.cp1975.acordes.music.MidiOut
+import com.cp1975.acordes.music.ChordShapes
+import com.cp1975.acordes.ui.theme.ThemeMode
+import com.cp1975.acordes.ui.theme.ThemeState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -114,6 +120,10 @@ fun SettingsScreen(onBack: () -> Unit) {
     var midiChannel by remember { mutableStateOf(prefs.getInt(PREF_MIDI_CHANNEL, 1)) }
     var pickDevice by remember { mutableStateOf(false) }
     var showTuner by remember { mutableStateOf(false) }
+    var notation by remember { mutableStateOf(notationPref(prefs)) }
+    var instrument by remember { mutableStateOf(instrumentPref(prefs)) }
+    var leftHanded by remember { mutableStateOf(prefs.getBoolean(PREF_LEFT_HANDED, false)) }
+    var scrollDelay by remember { mutableStateOf(prefs.getInt(PREF_SCROLL_DELAY, 0)) }
 
     val importFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
@@ -183,7 +193,72 @@ fun SettingsScreen(onBack: () -> Unit) {
             )
             HorizontalDivider()
 
+            SectionTitle(stringResource(R.string.display_section))
+            ChoiceRow(
+                stringResource(R.string.theme),
+                listOf(
+                    ThemeMode.SYSTEM to stringResource(R.string.theme_system),
+                    ThemeMode.LIGHT to stringResource(R.string.theme_light),
+                    ThemeMode.DARK to stringResource(R.string.theme_dark),
+                ),
+                ThemeState.mode.value,
+            ) {
+                ThemeState.mode.value = it
+                prefs.edit().putString(PREF_THEME, it.name).apply()
+            }
+            ChoiceRow(
+                stringResource(R.string.notation),
+                listOf(
+                    Chords.Notation.STANDARD to "C D E",
+                    Chords.Notation.LATIN to "Do Re Mi",
+                    Chords.Notation.GERMAN to "C D H",
+                ),
+                notation,
+            ) {
+                notation = it
+                prefs.edit().putString(PREF_NOTATION, it.name).apply()
+            }
+            ChoiceRow(
+                stringResource(R.string.diagram_instrument),
+                listOf(
+                    ChordShapes.Instrument.GUITAR to stringResource(R.string.guitar),
+                    ChordShapes.Instrument.UKULELE to stringResource(R.string.ukulele),
+                ),
+                instrument,
+            ) {
+                instrument = it
+                prefs.edit().putString(PREF_INSTRUMENT, it.name).apply()
+            }
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.left_handed)) },
+                supportingContent = { Text(stringResource(R.string.left_handed_help)) },
+                trailingContent = {
+                    Switch(checked = leftHanded, onCheckedChange = {
+                        leftHanded = it
+                        prefs.edit().putBoolean(PREF_LEFT_HANDED, it).apply()
+                    })
+                },
+            )
+            HorizontalDivider()
+
             SectionTitle(stringResource(R.string.performance_section))
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.scroll_delay)) },
+                supportingContent = { Text(stringResource(R.string.scroll_delay_help)) },
+                trailingContent = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = {
+                            scrollDelay = (scrollDelay - 1).coerceAtLeast(0)
+                            prefs.edit().putInt(PREF_SCROLL_DELAY, scrollDelay).apply()
+                        }) { Icon(Icons.Filled.Remove, contentDescription = null) }
+                        Text("${scrollDelay}s", style = MaterialTheme.typography.titleMedium)
+                        IconButton(onClick = {
+                            scrollDelay = (scrollDelay + 1).coerceAtMost(30)
+                            prefs.edit().putInt(PREF_SCROLL_DELAY, scrollDelay).apply()
+                        }) { Icon(Icons.Filled.Add, contentDescription = null) }
+                    }
+                },
+            )
             ListItem(
                 headlineContent = { Text(stringResource(R.string.tap_zones)) },
                 supportingContent = { Text(stringResource(R.string.tap_zones_help)) },
@@ -319,6 +394,21 @@ private fun MidiDeviceDialog(current: String?, onDismiss: () -> Unit, onPick: (S
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } },
     )
+}
+
+@Composable
+private fun <T> ChoiceRow(label: String, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEach { (value, text) ->
+                FilterChip(selected = value == selected, onClick = { onSelect(value) }, label = { Text(text) })
+            }
+        }
+    }
 }
 
 @Composable

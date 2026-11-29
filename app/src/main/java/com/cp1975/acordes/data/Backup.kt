@@ -31,6 +31,7 @@ object Backup {
                     putOpt("midiProgram", s.midiProgram)
                     putOpt("midiBankMsb", s.midiBankMsb)
                     putOpt("midiBankLsb", s.midiBankLsb)
+                    putOpt("tags", s.tags)
                     putOpt("sourceUrl", s.sourceUrl)
                     put("createdAt", s.createdAt)
                     put("updatedAt", s.updatedAt)
@@ -92,6 +93,7 @@ object Backup {
                             midiProgram = o.optIntOrNull("midiProgram"),
                             midiBankMsb = o.optIntOrNull("midiBankMsb"),
                             midiBankLsb = o.optIntOrNull("midiBankLsb"),
+                            tags = o.optStringOrNull("tags"),
                             sourceUrl = o.optStringOrNull("sourceUrl"),
                             createdAt = o.optLong("createdAt", System.currentTimeMillis()),
                             updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
