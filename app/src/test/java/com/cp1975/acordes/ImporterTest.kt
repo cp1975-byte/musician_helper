@@ -114,3 +114,67 @@ class SearchParsersTest {
         assertEquals("★★★☆☆", sp.stars(3.1))
     }
 }
+
+class ArtistSearchTest {
+    private val sp = com.cp1975.acordes.importer.SearchParsers
+
+    @Test
+    fun candidatesAndSlugs() {
+        assertEquals("rui-veloso", sp.slugify("Rui Veloso"))
+        assertEquals("beira", sp.slugify("Beirã"))
+        assertEquals(listOf("rui-veloso-beira", "rui-veloso", "rui", "veloso-beira", "beira"), sp.artistCandidates("Rui Veloso Beirã"))
+    }
+
+    @Test
+    fun artistPageCifraClub() {
+        val html = """<html><body><h1>Rui Veloso</h1>
+            <a href="/rui-veloso/">Rui Veloso</a>
+            <a href="/rui-veloso/porto-sentido/">Porto Sentido</a>
+            <a href="/rui-veloso/beira/">Beirã</a>
+            <a href="/rui-veloso/beira/simplificada.html">Beirã simplificada</a>
+            <a href="/rui-veloso/albuns/">Álbuns</a>
+            <a href="/rui-veloso/a-paixao/">A Paixão</a>
+            <a href="/outro-artista/musica/">Outra</a>
+            <a href="https://www.google.com/rui-veloso/x/">Fora</a>
+        </body></html>"""
+        val r = sp.parseArtistPage(html, "https://www.cifraclub.com.br/rui-veloso/", "rui-veloso", "Cifra Club")
+        assertEquals(listOf("Porto Sentido", "Beirã", "A Paixão"), r.map { it.title })
+        assertEquals("https://www.cifraclub.com.br/rui-veloso/beira/", r[1].url)
+        assertEquals("Rui Veloso", r[1].artist)
+        assertEquals(listOf("Beirã"), sp.filterByWords(r, sp.words("beira")).map { it.title })
+    }
+
+    @Test
+    fun artistPageCifrasComBr() {
+        val html = """<html><body><h1>Rui Veloso</h1>
+            <a href="https://www.cifras.com.br/cifra/rui-veloso/porto-covo">Porto Covo</a>
+            <a href="https://www.cifras.com.br/cifra-viola/rui-veloso/intervalo">Intervalo</a>
+            <a href="https://www.cifras.com.br/albuns/rui-veloso">Álbuns</a>
+        </body></html>"""
+        val r = sp.parseArtistPage(html, "https://www.cifras.com.br/rui-veloso", "rui-veloso", "Cifras.com.br")
+        assertEquals(listOf("Porto Covo", "Intervalo"), r.map { it.title })
+    }
+
+    @Test
+    fun ultimateGuitarLinks() {
+        val html = """<html><body>
+            <a href="https://tabs.ultimate-guitar.com/tab/rui-veloso/beira-chords-3089378">Beirã</a>
+            <a href="https://tabs.ultimate-guitar.com/tab/rui-veloso/porto-covo-tabs-98396">Porto Covo</a>
+            <a href="https://www.ultimate-guitar.com/pro/x">Pro</a>
+        </body></html>"""
+        val r = sp.parseUltimateGuitarLinks(html)
+        assertEquals(2, r.size)
+        assertEquals("Beirã", r[0].title)
+        assertEquals("Chords", r[0].type)
+        assertEquals("Rui Veloso", r[0].artist)
+    }
+
+    @Test
+    fun bing() {
+        val html = """<html><body><ol><li class="b_algo"><h2><a href="https://www.cifraclub.com.br/rui-veloso/beira/">Beirã - Rui Veloso - Cifra Club</a></h2></li>
+            <li class="b_algo"><h2><a href="https://pt.wikipedia.org/wiki/Rui_Veloso">Rui Veloso – Wikipédia</a></h2></li></ol></body></html>"""
+        val r = sp.parseBing(html, "cifraclub.com.br", "Cifra Club")
+        assertEquals(1, r.size)
+        assertEquals("Beirã", r[0].title)
+    }
+}

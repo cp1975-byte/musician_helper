@@ -64,6 +64,10 @@ fun AppNav() {
                 initialQuery = it.arguments?.getString("q"),
                 onBack = { nav.popBackStack() },
                 onOpenSong = { songId -> openSong(songId) },
+                onOpenInBrowser = { siteId, q ->
+                    val set = it.arguments?.getLong("setlist")?.takeIf { s -> s > 0 } ?: -1L
+                    nav.navigate("browser/$siteId?setlist=$set&q=${Uri.encode(q)}")
+                },
             )
         }
         composable("settings") {

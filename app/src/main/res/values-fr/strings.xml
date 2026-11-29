@@ -195,6 +195,8 @@
     <string name="manage_setlists">Gérer groupes et setlists</string>
     <string name="setlists_empty_drawer">Pas encore de setlists. Utilise « Gérer groupes et setlists » en bas pour en créer une.</string>
     <string name="setlist_empty_drawer">Cette setlist est vide.</string>
+    <string name="searching">Recherche… cela peut prendre quelques secondes.</string>
+    <string name="search_in_site">Chercher sur %1$s</string>
     <plurals name="songs_count">
         <item quantity="one">%d morceau</item>
         <item quantity="many">%d morceaux</item>

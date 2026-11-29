@@ -195,6 +195,8 @@
     <string name="manage_setlists">Gestionar bandas y setlists</string>
     <string name="setlists_empty_drawer">Aún no hay setlists. Usa «Gestionar bandas y setlists» abajo para crear uno.</string>
     <string name="setlist_empty_drawer">Este setlist está vacío.</string>
+    <string name="searching">Buscando… puede tardar unos segundos.</string>
+    <string name="search_in_site">Buscar en %1$s</string>
     <plurals name="songs_count">
         <item quantity="one">%d canción</item>
         <item quantity="many">%d canciones</item>

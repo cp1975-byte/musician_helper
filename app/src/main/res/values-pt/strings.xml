@@ -157,7 +157,7 @@
     <string name="adding_to">A adicionar a %1$s</string>
     <string name="search_failed">Não foi possível contactar esta fonte. Verifica a ligação à internet e tenta outra vez.</string>
     <string name="search_intro">Escolhe a fonte, escreve a música ou o artista e escolhe uma das versões.</string>
-    <string name="search_no_results">Nenhuma versão encontrada. Experimenta outras palavras ou outra fonte.</string>
+    <string name="search_no_results">Nenhuma versão encontrada. Experimenta outras palavras (ex.: só o nome da música) ou outra fonte.</string>
     <string name="save_to_library">Guardar na biblioteca</string>
     <string name="save_to_setlist">Guardar e juntar a %1$s</string>
     <string name="quick_actions">Ações rápidas</string>
@@ -195,6 +195,8 @@
     <string name="manage_setlists">Gerir bandas e setlists</string>
     <string name="setlists_empty_drawer">Ainda não há setlists. Usa \"Gerir bandas e setlists\" em baixo para criar uma.</string>
     <string name="setlist_empty_drawer">Esta setlist está vazia.</string>
+    <string name="searching">A procurar… pode demorar uns segundos.</string>
+    <string name="search_in_site">Procurar no %1$s</string>
     <plurals name="songs_count">
         <item quantity="one">%d música</item>
         <item quantity="many">%d músicas</item>

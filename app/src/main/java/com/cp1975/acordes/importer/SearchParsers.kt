@@ -6,6 +6,7 @@ import org.jsoup.Jsoup
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
+import java.text.Normalizer
 
 /** Um resultado de pesquisa: uma versão de uma música numa fonte. */
 data class SearchResult(
@@ -111,6 +112,117 @@ object SearchParsers {
             artist = segments[0].replace('-', ' ').replaceFirstChar { it.uppercase() }
         }
         return title to artist
+    }
+
+    // ---------- página do artista (sem motor de pesquisa) ----------
+
+    private val MARKS = Regex("\\p{Mn}+")
+
+    fun normalize(text: String): String = MARKS.replace(Normalizer.normalize(text, Normalizer.Form.NFD), "").lowercase()
+
+    /** "Rui Veloso" -> "rui-veloso" (como nos endereços do Cifra Club e do Cifras.com.br). */
+    fun slugify(text: String): String = normalize(text).replace(Regex("[^a-z0-9]+"), "-").trim('-')
+
+    fun words(query: String): List<String> = normalize(query).split(Regex("[^a-z0-9]+")).filter { it.isNotBlank() }
+
+    /** Possíveis artistas a partir do termo: "rui veloso beira" -> rui-veloso-beira, rui-veloso, rui, veloso-beira, beira. */
+    fun artistCandidates(query: String): List<String> {
+        val w = words(query).take(6)
+        val out = LinkedHashSet<String>()
+        for (n in w.size downTo 1) out.add(w.take(n).joinToString("-"))
+        for (n in w.size - 1 downTo 1) out.add(w.takeLast(n).joinToString("-"))
+        return out.toList().take(5)
+    }
+
+    private val NOT_SONGS = setOf(
+        "albuns", "albums", "album", "letras", "letra", "fotos", "videos", "video", "discografia", "biografia",
+        "noticias", "playlists", "playlist", "seguidores", "artistas", "estilos", "generos", "mais-acessadas",
+    )
+
+    /**
+     * Página de um artista (ex.: cifraclub.com.br/rui-veloso/): devolve as músicas que lá aparecem.
+     * Considera música um link do mesmo site com o artista no caminho e mais um segmento depois.
+     */
+    fun parseArtistPage(html: String, pageUrl: String, slug: String, source: String): List<SearchResult> {
+        val doc = Jsoup.parse(html, pageUrl)
+        val host = runCatching { URI(pageUrl).host }.getOrNull()?.lowercase()?.removePrefix("www.") ?: return emptyList()
+        val artistName = doc.selectFirst("h1")?.text()?.trim()?.takeIf { it.isNotBlank() && it.length < 60 }
+            ?: slug.split('-').joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
+        val out = LinkedHashMap<String, SearchResult>()
+        for (a in doc.select("a[href]")) {
+            val url = a.absUrl("href").substringBefore('#').substringBefore('?')
+            val uri = runCatching { URI(url) }.getOrNull() ?: continue
+            val h = uri.host?.lowercase()?.removePrefix("www.")?.removePrefix("m.") ?: continue
+            if (h != host) continue
+            val seg = uri.path.orEmpty().split('/').filter { it.isNotBlank() }
+            val i = seg.indexOf(slug)
+            if (i < 0 || i == seg.lastIndex) continue
+            val song = seg[i + 1]
+            if (song in NOT_SONGS || seg.size > i + 2 || song.endsWith(".html")) continue
+            val title = a.text().trim()
+            if (title.isBlank() || title.length > 80 || normalize(title) == normalize(artistName)) continue
+            val key = url.trimEnd('/')
+            if (key !in out) out[key] = SearchResult(title, artistName, url, source)
+        }
+        return out.values.toList()
+    }
+
+    /** Fica só com os resultados cujo título tem todas as [words] (sem ligar a acentos). */
+    fun filterByWords(results: List<SearchResult>, words: List<String>): List<SearchResult> {
+        if (words.isEmpty()) return results
+        return results.filter { r ->
+            val t = normalize(r.title)
+            words.all { t.contains(it) }
+        }
+    }
+
+    // ---------- Ultimate Guitar: links visíveis (quando não há dados em JSON) ----------
+
+    fun parseUltimateGuitarLinks(html: String): List<SearchResult> {
+        val doc = Jsoup.parse(html, "https://www.ultimate-guitar.com/")
+        val out = LinkedHashMap<String, SearchResult>()
+        for (a in doc.select("a[href*=/tab/]")) {
+            val url = a.absUrl("href").substringBefore('?')
+            if (!url.contains("ultimate-guitar.com/tab/")) continue
+            val seg = runCatching { URI(url).path }.getOrNull().orEmpty().split('/').filter { it.isNotBlank() }
+            // /tab/{artista}/{musica}-chords-123456
+            if (seg.size < 3) continue
+            val last = seg.last()
+            val type = when {
+                "-ukulele-" in last -> "Ukulele Chords"
+                "-chords-" in last -> "Chords"
+                "-tabs-" in last -> "Tabs"
+                "-bass-" in last -> "Bass Tabs"
+                else -> continue // pro, power tab, vídeo...
+            }
+            val title = a.text().trim().ifBlank { last.substringBefore("-$type".lowercase()).replace('-', ' ') }
+            val artist = seg[1].replace('-', ' ').split(' ').joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
+            if (url !in out) out[url] = SearchResult(title, artist, url, "Ultimate Guitar", type = type)
+        }
+        return out.values.sortedBy { if (it.type == "Chords") 0 else 1 }
+    }
+
+    // ---------- Bing (alternativa ao DuckDuckGo) ----------
+
+    fun bingUrl(query: String, host: String?): String {
+        val q = if (host.isNullOrBlank()) query.trim() else "${query.trim()} site:$host"
+        return "https://www.bing.com/search?q=" + URLEncoder.encode(q, "UTF-8")
+    }
+
+    fun parseBing(html: String, host: String?, source: String): List<SearchResult> {
+        val doc = Jsoup.parse(html)
+        val out = LinkedHashMap<String, SearchResult>()
+        for (a in doc.select("li.b_algo h2 a, li.b_algo a.tilk")) {
+            val url = a.attr("href").substringBefore('#')
+            val uri = runCatching { URI(url) }.getOrNull() ?: continue
+            val h = uri.host?.lowercase()?.removePrefix("www.")?.removePrefix("m.") ?: continue
+            if (host != null && !h.endsWith(host.removePrefix("www."))) continue
+            val segments = uri.path.orEmpty().split('/').filter { it.isNotBlank() }
+            if (segments.size < 2) continue
+            val (title, artist) = splitTitle(a.text(), segments)
+            if (url !in out) out[url] = SearchResult(title, artist, url, source)
+        }
+        return out.values.toList()
     }
 
     /** "★★★★½" para mostrar a avaliação. */

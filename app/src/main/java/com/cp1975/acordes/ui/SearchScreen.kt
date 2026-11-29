@@ -81,22 +81,67 @@ private fun hostOf(url: String): String? =
 
 private fun isUltimateGuitar(site: Site) = hostOf(site.url)?.contains("ultimate-guitar") == true
 
-/** Pesquisa numa fonte e devolve as versões encontradas. */
+/** Pesquisa numa fonte e devolve as versões encontradas (null = não foi possível contactar a fonte). */
 private suspend fun searchSite(context: Context, site: Site, query: String): List<SearchResult>? {
-    if (isUltimateGuitar(site)) {
-        val url = SearchParsers.ultimateGuitarUrl(query)
-        var html = PageFetcher.fetch(context, url) ?: return null
-        var list = withContext(Dispatchers.Default) { SearchParsers.parseUltimateGuitar(html) }
-        if (list.isEmpty()) {
-            // Talvez uma verificação anti-robô: tenta outra vez com mais tempo.
-            html = PageFetcher.fetch(context, url, settleMs = 4000) ?: return null
-            list = withContext(Dispatchers.Default) { SearchParsers.parseUltimateGuitar(html) }
-        }
-        return list
-    }
+    if (isUltimateGuitar(site)) return searchUltimateGuitar(context, query)
     val host = hostOf(site.url)
-    val html = PageFetcher.fetch(context, SearchParsers.duckDuckGoUrl(query, host)) ?: return null
-    return withContext(Dispatchers.Default) { SearchParsers.parseDuckDuckGo(html, host, site.name) }
+    var reached = false
+
+    // 1) Página do artista no próprio site (ex.: cifraclub.com.br/rui-veloso/), filtrada pelo resto do termo.
+    val root = site.url.trim().trimEnd('/')
+    val queryWords = SearchParsers.words(query)
+    var artistSongs: List<SearchResult> = emptyList()
+    for (slug in SearchParsers.artistCandidates(query).take(4)) {
+        val pageUrl = "$root/$slug"
+        val html = PageFetcher.fetch(context, pageUrl, settleMs = 700, timeoutMs = 15_000) ?: continue
+        reached = true
+        val songs = withContext(Dispatchers.Default) { SearchParsers.parseArtistPage(html, pageUrl, slug, site.name) }
+        if (songs.size < 3) continue
+        val slugWords = slug.split('-')
+        val rest = queryWords.filterNot { it in slugWords }
+        val matched = SearchParsers.filterByWords(songs, rest)
+        if (matched.isNotEmpty()) return matched
+        if (artistSongs.isEmpty()) artistSongs = songs
+    }
+
+    // 2) Motores de pesquisa, só dentro do site.
+    PageFetcher.fetch(context, SearchParsers.duckDuckGoUrl(query, host))?.let { html ->
+        reached = true
+        val r = withContext(Dispatchers.Default) { SearchParsers.parseDuckDuckGo(html, host, site.name) }
+        if (r.isNotEmpty()) return r
+    }
+    PageFetcher.fetch(context, SearchParsers.bingUrl(query, host), settleMs = 1200)?.let { html ->
+        reached = true
+        val r = withContext(Dispatchers.Default) { SearchParsers.parseBing(html, host, site.name) }
+        if (r.isNotEmpty()) return r
+    }
+
+    // 3) Pelo menos as músicas do artista, se o encontrámos.
+    if (artistSongs.isNotEmpty()) return artistSongs
+    return if (reached) emptyList() else null
+}
+
+private suspend fun searchUltimateGuitar(context: Context, query: String): List<SearchResult>? {
+    val url = SearchParsers.ultimateGuitarUrl(query)
+    var reached = false
+    // A página pode montar a lista com JavaScript ou mostrar uma verificação: tenta com esperas maiores.
+    for (wait in listOf(2500L, 6000L)) {
+        val html = PageFetcher.fetch(context, url, settleMs = wait, timeoutMs = 30_000) ?: continue
+        reached = true
+        val r = withContext(Dispatchers.Default) {
+            SearchParsers.parseUltimateGuitar(html).ifEmpty { SearchParsers.parseUltimateGuitarLinks(html) }
+        }
+        if (r.isNotEmpty()) return r
+    }
+    // Alternativa: motor de pesquisa dentro do Ultimate Guitar.
+    PageFetcher.fetch(context, SearchParsers.duckDuckGoUrl("$query chords", "ultimate-guitar.com"))?.let { html ->
+        reached = true
+        val r = withContext(Dispatchers.Default) {
+            SearchParsers.parseDuckDuckGo(html, "ultimate-guitar.com", "Ultimate Guitar").filter { "/tab/" in it.url }
+        }
+        if (r.isNotEmpty()) return r
+    }
+    return if (reached) emptyList() else null
 }
 
 private suspend fun loadVersion(context: Context, result: SearchResult, site: Site?): ImportedSong? {
@@ -146,6 +191,7 @@ fun SearchScreen(
     initialQuery: String?,
     onBack: () -> Unit,
     onOpenSong: (Long) -> Unit,
+    onOpenInBrowser: (siteId: Long, query: String) -> Unit,
 ) {
     val db = rememberDb()
     val context = LocalContext.current
@@ -174,6 +220,7 @@ fun SearchScreen(
         prefs.edit().putLong(PREF_SEARCH_SITE, s.id).apply()
         searching = true
         failed = false
+        results = null
         scope.launch {
             val r = searchSite(context, s, query.trim())
             results = r
@@ -257,10 +304,14 @@ fun SearchScreen(
             if (searching || opening != null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
             val list = results
             when {
-                sites.isEmpty() -> EmptyState(stringResource(R.string.no_sites))
-                failed -> EmptyState(stringResource(R.string.search_failed))
+                list == null && !searching && failed.not() && sites.isEmpty() -> EmptyState(stringResource(R.string.no_sites))
+                searching && list == null -> EmptyState(stringResource(R.string.searching))
+                failed || list?.isEmpty() == true -> NoResults(
+                    text = stringResource(if (failed) R.string.search_failed else R.string.search_no_results),
+                    siteName = site?.name.orEmpty(),
+                    onOpenInBrowser = { site?.let { onOpenInBrowser(it.id, query.trim()) } },
+                )
                 list == null -> EmptyState(stringResource(R.string.search_intro))
-                list.isEmpty() -> EmptyState(stringResource(R.string.search_no_results))
                 else -> LazyColumn(Modifier.fillMaxSize()) {
                     items(list, key = { it.url }) { r -> ResultRow(r, loading = opening == r.url) { open(r) } }
                 }
@@ -352,6 +403,25 @@ private fun PreviewDialog(song: ImportedSong, setlistName: String?, onDismiss: (
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun NoResults(text: String, siteName: String, onOpenInBrowser: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        Button(onClick = onOpenInBrowser, modifier = Modifier.padding(top = 16.dp)) {
+            Text(stringResource(R.string.search_in_site, siteName))
         }
     }
 }

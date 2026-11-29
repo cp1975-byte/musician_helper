@@ -158,7 +158,7 @@
     <string name="adding_to">Adding to %1$s</string>
     <string name="search_failed">Could not reach this source. Check the internet connection and try again.</string>
     <string name="search_intro">Choose a source, type the song or artist and pick one of the versions.</string>
-    <string name="search_no_results">No versions found. Try other words or another source.</string>
+    <string name="search_no_results">No versions found. Try other words (e.g. just the song name) or another source.</string>
     <string name="save_to_library">Save to library</string>
     <string name="save_to_setlist">Save and add to %1$s</string>
     <string name="quick_actions">Quick actions</string>
@@ -196,6 +196,8 @@
     <string name="manage_setlists">Manage bands and setlists</string>
     <string name="setlists_empty_drawer">No setlists yet. Use \"Manage bands and setlists\" below to create one.</string>
     <string name="setlist_empty_drawer">This setlist is empty.</string>
+    <string name="searching">Searching… this can take a few seconds.</string>
+    <string name="search_in_site">Search on %1$s</string>
     <plurals name="songs_count">
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>
