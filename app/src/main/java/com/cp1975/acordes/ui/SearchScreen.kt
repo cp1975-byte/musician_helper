@@ -185,7 +185,7 @@ private suspend fun loadVersion(
     log: MutableList<String>? = null,
 ): ImportedSong? {
     VersionCache.get(result.url)?.let { return it }
-    val song = Fetch.parse(context, result.url, browserSettleMs = 1500, log = log) { html ->
+    val song = Fetch.parse(context, result.url, browserSettleMs = 1500, log = log, diagnose = true) { html ->
         Importer.import(html, result.url, site?.selector)
     }?.let { s ->
         // A pesquisa sabe melhor o título/artista/tom do que a página (às vezes vem com ruído).

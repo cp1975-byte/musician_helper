@@ -8,6 +8,7 @@ import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
+import org.jsoup.select.NodeFilter
 
 data class ImportedSong(
     val title: String,
@@ -130,7 +131,10 @@ object Importer {
     }
 
     /** Resumo do que veio na página, para perceber porque é que a cifra não foi encontrada. */
-    fun diagnose(html: String, url: String): String {
+    fun diagnose(html: String, url: String): String = runCatching { diagnoseUnsafe(html, url) }
+        .getOrElse { "${html.length / 1024} KB · (${it.javaClass.simpleName})" }
+
+    private fun diagnoseUnsafe(html: String, url: String): String {
         val doc = Jsoup.parse(html, url)
         val pres = doc.select("pre")
         val best = pres.maxOfOrNull { chordLineCount(blockText(it)) } ?: 0
@@ -164,27 +168,38 @@ object Importer {
 
     // ---------- utilitários ----------
 
-    /** Texto de um elemento respeitando espaços e quebras de linha (para manter o alinhamento). */
+    /**
+     * Texto de um elemento respeitando espaços e quebras de linha (para manter o alinhamento).
+     * Sem recursão: páginas enormes (cheias de anúncios) não esgotam a memória da pilha.
+     */
     fun blockText(el: Element): String {
         val sb = StringBuilder()
-        fun walk(n: Node) {
-            when (n) {
-                is TextNode -> sb.append(n.wholeText)
-                is Element -> {
-                    val tag = n.normalName()
-                    if (tag == "br") {
-                        sb.append('\n')
-                        return
+        el.filter(object : NodeFilter {
+            override fun head(node: Node, depth: Int): NodeFilter.FilterResult {
+                when (node) {
+                    is TextNode -> sb.append(node.wholeText)
+                    is Element -> {
+                        val tag = node.normalName()
+                        if (tag == "script" || tag == "style" || tag == "noscript" || tag == "svg") {
+                            return NodeFilter.FilterResult.SKIP_ENTIRELY
+                        }
+                        if (tag == "br") {
+                            sb.append('\n')
+                        } else if (tag in BLOCK_TAGS && sb.isNotEmpty() && sb.last() != '\n') {
+                            sb.append('\n')
+                        }
                     }
-                    if (tag == "script" || tag == "style") return
-                    val block = tag in BLOCK_TAGS
-                    if (block && sb.isNotEmpty() && sb.last() != '\n') sb.append('\n')
-                    n.childNodes().forEach { walk(it) }
-                    if (block && sb.isNotEmpty() && sb.last() != '\n') sb.append('\n')
                 }
+                return NodeFilter.FilterResult.CONTINUE
             }
-        }
-        walk(el)
+
+            override fun tail(node: Node, depth: Int): NodeFilter.FilterResult {
+                if (node is Element && node.normalName() in BLOCK_TAGS && sb.isNotEmpty() && sb.last() != '\n') {
+                    sb.append('\n')
+                }
+                return NodeFilter.FilterResult.CONTINUE
+            }
+        })
         return sb.toString()
     }
 

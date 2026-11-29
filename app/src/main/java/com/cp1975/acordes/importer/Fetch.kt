@@ -63,6 +63,16 @@ object Fetch {
         }.getOrDefault(Http.Failed)
     }
 
+    /** Resumo da página para os detalhes técnicos; nunca falha. */
+    private suspend fun details(html: String, url: String, full: Boolean): String =
+        if (!full) {
+            "${html.length / 1024} KB"
+        } else {
+            withContext(Dispatchers.Default) {
+                runCatching { Importer.diagnose(html, url) }.getOrElse { "${html.length / 1024} KB" }
+            }
+        }
+
     /**
      * Descarrega e interpreta. Se o pedido simples falhar, ou se a página vier sem o que se procura
      * (por ser montada com JavaScript), tenta com o browser invisível.
@@ -74,13 +84,14 @@ object Fetch {
         browserSettleMs: Long = 1200,
         useBrowser: Boolean = true,
         log: MutableList<String>? = null,
+        diagnose: Boolean = false,
         parse: (String) -> T?,
     ): T? {
         when (val r = http(url)) {
             is Http.Ok -> {
                 val v = withContext(Dispatchers.Default) { runCatching { parse(r.body) }.getOrNull() }
                 if (v != null) return v
-                log?.add("Pedido direto: OK, mas sem cifra — " + withContext(Dispatchers.Default) { Importer.diagnose(r.body, url) })
+                log?.add("Pedido direto: OK, mas sem o esperado — " + details(r.body, url, diagnose))
             }
             Http.NotFound -> {
                 log?.add("Pedido direto: página não existe (404)")
@@ -95,7 +106,7 @@ object Fetch {
             return null
         }
         val v = withContext(Dispatchers.Default) { runCatching { parse(html) }.getOrNull() }
-        if (v == null) log?.add("Browser: OK, mas sem cifra — " + withContext(Dispatchers.Default) { Importer.diagnose(html, url) })
+        if (v == null) log?.add("Browser: OK, mas sem o esperado — " + details(html, url, diagnose))
         return v
     }
 }
