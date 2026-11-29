@@ -52,7 +52,7 @@ object Backup {
         })
         root.put("sites", JSONArray().apply {
             db.sites().getAll().forEach { s ->
-                put(JSONObject().put("name", s.name).put("url", s.url).putOpt("selector", s.selector))
+                put(JSONObject().put("name", s.name).put("url", s.url).putOpt("selector", s.selector).putOpt("searchUrl", s.searchUrl))
             }
         })
         return root.toString(2)
@@ -139,7 +139,14 @@ object Backup {
                     val o = arr.getJSONObject(i)
                     val url = o.optString("url")
                     if (url.isNotBlank() && urls.add(url)) {
-                        db.sites().insert(Site(name = o.optString("name"), url = url, selector = o.optStringOrNull("selector")))
+                        db.sites().insert(
+                            Site(
+                                name = o.optString("name"),
+                                url = url,
+                                selector = o.optStringOrNull("selector"),
+                                searchUrl = o.optStringOrNull("searchUrl"),
+                            ),
+                        )
                     }
                 }
             }

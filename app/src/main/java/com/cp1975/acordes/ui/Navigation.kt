@@ -2,6 +2,7 @@ package com.cp1975.acordes.ui
 
 import androidx.compose.ui.res.stringResource
 import com.cp1975.acordes.R
+import android.net.Uri
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -107,6 +108,7 @@ fun AppNav() {
                     id = id,
                     onBack = { nav.popBackStack() },
                     onPlay = { index -> nav.navigate("play/$id/$index") },
+                    onSearchOnline = { siteId, q -> nav.navigate("browser/$siteId?setlist=$id&q=${Uri.encode(q)}") },
                 )
             }
             composable(
@@ -126,11 +128,20 @@ fun AppNav() {
             composable(SITES) {
                 SitesScreen(onOpen = { nav.navigate("browser/$it") })
             }
-            composable("browser/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) {
+            composable(
+                "browser/{id}?setlist={setlist}&q={q}",
+                arguments = listOf(
+                    navArgument("id") { type = NavType.LongType },
+                    navArgument("setlist") { type = NavType.LongType; defaultValue = -1L },
+                    navArgument("q") { type = NavType.StringType; nullable = true; defaultValue = null },
+                ),
+            ) {
                 BrowserScreen(
                     siteId = it.arguments?.getLong("id") ?: 0L,
                     onBack = { nav.popBackStack() },
                     onOpenSong = { songId -> nav.navigate("song/$songId") },
+                    setlistId = it.arguments?.getLong("setlist")?.takeIf { s -> s > 0 },
+                    query = it.arguments?.getString("q"),
                 )
             }
         }

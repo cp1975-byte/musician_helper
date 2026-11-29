@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [Song::class, Band::class, Setlist::class, SetlistSong::class, Site::class],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -18,10 +18,13 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun sites(): SiteDao
 
     companion object {
+        const val CIFRACLUB_SEARCH = "https://www.cifraclub.com.br/?q=%s"
+        const val UG_SEARCH = "https://www.ultimate-guitar.com/search.php?search_type=title&value=%s"
+
         private val DEFAULT_SITES = listOf(
-            "Cifra Club" to "https://www.cifraclub.com.br/",
-            "Ultimate Guitar" to "https://www.ultimate-guitar.com/",
-            "Cifras.com.br" to "https://www.cifras.com.br/",
+            Triple("Cifra Club", "https://www.cifraclub.com.br/", CIFRACLUB_SEARCH),
+            Triple("Ultimate Guitar", "https://www.ultimate-guitar.com/", UG_SEARCH),
+            Triple("Cifras.com.br", "https://www.cifras.com.br/", null),
         )
 
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -43,16 +46,27 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE sites ADD COLUMN searchUrl TEXT")
+                db.execSQL("UPDATE sites SET searchUrl = ? WHERE url LIKE '%cifraclub%'", arrayOf<Any?>(CIFRACLUB_SEARCH))
+                db.execSQL("UPDATE sites SET searchUrl = ? WHERE url LIKE '%ultimate-guitar%'", arrayOf<Any?>(UG_SEARCH))
+            }
+        }
+
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "acordes.db")
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
-                        for ((name, url) in DEFAULT_SITES) {
-                            db.execSQL("INSERT INTO sites (name, url, selector) VALUES (?, ?, NULL)", arrayOf<Any?>(name, url))
+                        for ((name, url, search) in DEFAULT_SITES) {
+                            db.execSQL(
+                                "INSERT INTO sites (name, url, selector, searchUrl) VALUES (?, ?, NULL, ?)",
+                                arrayOf<Any?>(name, url, search),
+                            )
                         }
                     }
                 })
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }

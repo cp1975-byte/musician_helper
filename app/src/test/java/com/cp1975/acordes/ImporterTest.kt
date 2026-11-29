@@ -56,3 +56,17 @@ Outra linha de letra</pre></div></body></html>
         assertEquals("  C     G\nlinha um\n  Am    F\nlinha dois", s.content)
     }
 }
+
+class SiteSearchTest {
+    @Test
+    fun buildsSearchUrls() {
+        assertEquals(
+            "https://www.cifraclub.com.br/?q=Coração+de+Papel".replace("Coração", "Cora%C3%A7%C3%A3o"),
+            com.cp1975.acordes.importer.SiteSearch.url("https://www.cifraclub.com.br/", "https://www.cifraclub.com.br/?q=%s", "Coração de Papel"),
+        )
+        assertEquals(
+            "https://www.google.com/search?q=Wonderwall+site%3Acifras.com.br",
+            com.cp1975.acordes.importer.SiteSearch.url("https://www.cifras.com.br/", null, "Wonderwall"),
+        )
+    }
+}

@@ -92,6 +92,12 @@ abstract class SetlistDao {
     @Insert
     abstract suspend fun insertEntry(entry: SetlistSong): Long
 
+    @Query("SELECT COUNT(*) FROM setlist_songs WHERE setlistId = :setlistId AND songId = :songId")
+    abstract suspend fun countEntries(setlistId: Long, songId: Long): Int
+
+    @Query("SELECT * FROM setlists WHERE id = :id")
+    abstract suspend fun getSetlist(id: Long): Setlist?
+
     @Query("DELETE FROM setlist_songs WHERE id = :entryId")
     abstract suspend fun deleteEntry(entryId: Long)
 

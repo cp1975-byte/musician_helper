@@ -92,6 +92,8 @@ data class Site(
     val url: String,
     /** Seletor CSS opcional para sites sem leitor próprio (ex.: "pre", ".letra"). */
     val selector: String? = null,
+    /** Endereço de pesquisa com %s no lugar do termo; vazio = pesquisa no Google dentro do site. */
+    val searchUrl: String? = null,
 )
 
 data class SetlistEntry(

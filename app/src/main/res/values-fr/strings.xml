@@ -144,6 +144,16 @@
     <string name="midi_no_devices">Aucun appareil MIDI trouvé. Branche-le en USB et appuie sur Actualiser.</string>
     <string name="refresh">Actualiser</string>
     <string name="tools_section">Outils</string>
+    <string name="add_from_library">Depuis la bibliothèque</string>
+    <string name="search_online">Chercher en ligne</string>
+    <string name="search_online_for">Chercher en ligne : %1$s</string>
+    <string name="search_online_hint">Morceau ou artiste</string>
+    <string name="search_online_help">Ouvre la page du morceau et appuie sur Importer : il entre dans la bibliothèque et dans cette setlist.</string>
+    <string name="site">Site</string>
+    <string name="no_sites">Aucun site. Ajoute-en un dans l\'onglet Sites.</string>
+    <string name="search_url">Adresse de recherche (facultatif)</string>
+    <string name="search_url_help" formatted="false">Mets %s à la place du terme. Si vide, Google cherche dans ce site.</string>
+    <string name="imported_to_setlist">%1$s importé et ajouté à %2$s</string>
     <plurals name="songs_count">
         <item quantity="one">%d morceau</item>
         <item quantity="many">%d morceaux</item>

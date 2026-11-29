@@ -66,6 +66,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cp1975.acordes.data.Site
 import com.cp1975.acordes.data.Song
 import com.cp1975.acordes.importer.Importer
+import com.cp1975.acordes.importer.SiteSearch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -133,6 +134,7 @@ private fun SiteDialog(site: Site?, onDismiss: () -> Unit, onSave: (Site) -> Uni
     var name by rememberSaveable { mutableStateOf(site?.name.orEmpty()) }
     var url by rememberSaveable { mutableStateOf(site?.url ?: "https://") }
     var selector by rememberSaveable { mutableStateOf(site?.selector.orEmpty()) }
+    var searchUrl by rememberSaveable { mutableStateOf(site?.searchUrl.orEmpty()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (site == null) stringResource(R.string.new_site) else stringResource(R.string.edit_site)) },
@@ -161,6 +163,15 @@ private fun SiteDialog(site: Site?, onDismiss: () -> Unit, onSave: (Site) -> Uni
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
+                OutlinedTextField(
+                    value = searchUrl,
+                    onValueChange = { searchUrl = it },
+                    label = { Text(stringResource(R.string.search_url)) },
+                    supportingText = { Text(stringResource(R.string.search_url_help)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
                 if (onDelete != null) {
                     TextButton(onClick = onDelete, modifier = Modifier.padding(top = 8.dp)) {
                         Text(stringResource(R.string.delete_site), color = MaterialTheme.colorScheme.error)
@@ -174,7 +185,12 @@ private fun SiteDialog(site: Site?, onDismiss: () -> Unit, onSave: (Site) -> Uni
                 onClick = {
                     val u = url.trim().let { if (it.startsWith("http://") || it.startsWith("https://")) it else "https://$it" }
                     val s = (site ?: Site(name = "", url = ""))
-                        .copy(name = name.trim(), url = u, selector = selector.trim().ifBlank { null })
+                        .copy(
+                            name = name.trim(),
+                            url = u,
+                            selector = selector.trim().ifBlank { null },
+                            searchUrl = searchUrl.trim().takeIf { it.contains("%s") },
+                        )
                     onSave(s)
                 },
             ) { Text(stringResource(R.string.save)) }
@@ -195,7 +211,13 @@ class WebViewHolder : ViewModel() {
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BrowserScreen(siteId: Long, onBack: () -> Unit, onOpenSong: (Long) -> Unit) {
+fun BrowserScreen(
+    siteId: Long,
+    onBack: () -> Unit,
+    onOpenSong: (Long) -> Unit,
+    setlistId: Long? = null,
+    query: String? = null,
+) {
     val db = rememberDb()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -240,9 +262,15 @@ fun BrowserScreen(siteId: Long, onBack: () -> Unit, onOpenSong: (Long) -> Unit) 
         }
     }
 
+    val targetSetlist by remember(setlistId) {
+        if (setlistId == null) kotlinx.coroutines.flow.flowOf(null) else db.setlists().observeSetlist(setlistId)
+    }.collectAsState(initial = null)
+
     LaunchedEffect(site?.url) {
-        val start = site?.url
-        if (start != null && webView.url == null) webView.loadUrl(start)
+        val s = site
+        if (s != null && webView.url == null) {
+            webView.loadUrl(if (query.isNullOrBlank()) s.url else SiteSearch.url(s.url, s.searchUrl, query))
+        }
         webView.url?.let { currentUrl = it }
         canGoBack = webView.canGoBack()
     }
@@ -290,8 +318,19 @@ fun BrowserScreen(siteId: Long, onBack: () -> Unit, onOpenSong: (Long) -> Unit) 
                         ),
                     )
                 }
+                val sl = targetSetlist
+                val addedTo = if (sl != null) {
+                    if (db.setlists().countEntries(sl.id, songId) == 0) db.setlists().addSongs(sl.id, listOf(songId))
+                    sl.name
+                } else {
+                    null
+                }
                 importing = false
-                val msg = context.getString(if (existing != null) R.string.updated else R.string.imported, result.title)
+                val msg = if (addedTo != null) {
+                    context.getString(R.string.imported_to_setlist, result.title, addedTo)
+                } else {
+                    context.getString(if (existing != null) R.string.updated else R.string.imported, result.title)
+                }
                 val r = snackbar.showSnackbar(msg, actionLabel = context.getString(R.string.open), duration = SnackbarDuration.Long)
                 if (r == SnackbarResult.ActionPerformed) onOpenSong(songId)
             }
@@ -303,7 +342,13 @@ fun BrowserScreen(siteId: Long, onBack: () -> Unit, onOpenSong: (Long) -> Unit) 
             TopAppBar(
                 title = {
                     Column {
-                        Text(site?.name.orEmpty(), maxLines = 1, style = MaterialTheme.typography.titleMedium)
+                        val sl = targetSetlist
+                        Text(
+                            if (sl != null) "${site?.name.orEmpty()} → ${sl.name}" else site?.name.orEmpty(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
                         Text(
                             currentUrl,
                             maxLines = 1,

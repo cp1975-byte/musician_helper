@@ -145,6 +145,16 @@
     <string name="midi_no_devices">No MIDI device found. Connect it by USB and tap Refresh.</string>
     <string name="refresh">Refresh</string>
     <string name="tools_section">Tools</string>
+    <string name="add_from_library">From the library</string>
+    <string name="search_online">Search online</string>
+    <string name="search_online_for">Search online: %1$s</string>
+    <string name="search_online_hint">Song or artist</string>
+    <string name="search_online_help">Open the song\'s page and tap Import: it goes into the library and into this setlist.</string>
+    <string name="site">Site</string>
+    <string name="no_sites">No sites. Add one in the Sites tab.</string>
+    <string name="search_url">Search address (optional)</string>
+    <string name="search_url_help" formatted="false">Use %s where the search term goes. If empty, Google searches inside this site.</string>
+    <string name="imported_to_setlist">%1$s imported and added to %2$s</string>
     <plurals name="songs_count">
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>
